@@ -12,11 +12,11 @@
     "start": "node server/server.mjs"
   },
   "dependencies": {
-    "@emailjs/browser": "^4.4.1",
+    "@emailjs/browser": "^5.0.3",
     "@fontsource-variable/geist": "^5.2.8",
     "@fontsource-variable/geist-mono": "^5.2.7",
     "clsx": "^2.1.1",
-    "framer-motion": "^12.38.0",
+    "framer-motion": "^14.14.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "react-google-recaptcha": "^3.1.0",
@@ -38,7 +38,7 @@
     "style-loader": "^4.0.0",
     "tailwindcss": "^4.2.2",
     "ts-loader": "^9.5.4",
-    "typescript": "^6.0.2",
+    "typescript": "^6.0.3",
     "webpack": "^5.105.4",
     "webpack-cli": "^7.2.3",
     "webpack-dev-server": "^6.0.0",
