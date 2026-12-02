@@ -8,8 +8,11 @@
  * - Your own browser can opt out once with ?owner=on (undo with ?owner=off).
  * - Headless browsers and known crawlers are ignored.
  *
- * Every template parameter the previous version sent is still sent, so the existing
- * EmailJS template keeps working; the new parameters are listed in docs/visitor-notifications.md.
+ * Delivery: when the container has SMTP configured, docker-entrypoint.sh sets VISITOR_API and the
+ * report goes to the site's own /api/visit endpoint (server/server.mjs), which looks up the location
+ * and emails it: no EmailJS monthly cap, and same-origin requests are rarely blocked. Otherwise it is
+ * sent through EmailJS as before; every template parameter the previous version sent is still sent.
+ * Parameters are listed in docs/visitor-notifications.md.
  */
 import {
   DEBUG_VISITOR_TRACKING as DEBUG,
@@ -17,6 +20,7 @@ import {
   EMAILJS_SERVICE_ID,
   EMAILJS_TEMPLATE_ID,
   ENABLE_VISITOR_TRACKING,
+  VISITOR_API,
 } from '../config/env'
 import { getGeolocation } from '../services/ipGeolocationService'
 import type { UTMParams, VisitorGeolocation, VisitorIdentity } from '../types/visitor.types'
@@ -29,6 +33,18 @@ const SESSION_GAP_MS = 30 * 60 * 1000
 const NOTIFY_INTERVAL_MS = 24 * 60 * 60 * 1000
 const SEND_AFTER_VISIBLE_S = 60
 const EMAILJS_ENDPOINT = 'https://api.emailjs.com/api/v1.0/email/send'
+const UNKNOWN_GEO: VisitorGeolocation = {
+  ip: 'unknown',
+  city: 'Unknown',
+  region: 'Unknown',
+  country: 'Unknown',
+  countryName: 'Unknown',
+  latitude: 0,
+  longitude: 0,
+  timezone: 'Unknown',
+  isp: 'Unknown',
+  source: 'none',
+}
 const BOT_PATTERN = /bot|crawl|spider|slurp|headless|lighthouse|pagespeed|preview|facebookexternalhit|embedly|whatsapp|telegram|discord|monitor|uptime/i
 
 const log = (...args: unknown[]) => {
@@ -236,7 +252,10 @@ export const startVisitorTracking = () => {
   startEngagement()
 
   if (!ENABLE_VISITOR_TRACKING) return log('disabled by ENABLE_VISITOR_TRACKING')
-  if (!EMAILJS_SERVICE_ID || !EMAILJS_TEMPLATE_ID || !EMAILJS_PUBLIC_KEY) return log('EmailJS configuration missing')
+  const serverMode = Boolean(VISITOR_API)
+  if (!serverMode && (!EMAILJS_SERVICE_ID || !EMAILJS_TEMPLATE_ID || !EMAILJS_PUBLIC_KEY)) {
+    return log('EmailJS configuration missing')
+  }
   if (storage.get(OWNER_KEY) === '1') return log('owner browser: not notifying')
   if (isAutomated()) return log('automated browser: not notifying')
 
@@ -247,7 +266,8 @@ export const startVisitorTracking = () => {
 
   // Capture landing details now: the URL can change (hash links) before we send.
   const landing = { referrer: document.referrer || 'Direct', pageUrl: window.location.href, utm: utmParams() }
-  const geoPromise = getGeolocation(DEBUG)
+  // In server mode the server looks up the location from the request, so the browser makes no third-party call.
+  const geoPromise: Promise<VisitorGeolocation | null> = serverMode ? Promise.resolve(null) : getGeolocation(DEBUG)
   let geo: VisitorGeolocation | null = null
   void geoPromise.then((g) => (geo = g))
 
@@ -259,29 +279,24 @@ export const startVisitorTracking = () => {
     identity.lastNotified = new Date().toISOString()
     storage.set(IDENTITY_KEY, JSON.stringify(identity))
 
-    const location = geo ?? (await Promise.race([geoPromise, new Promise<null>((r) => setTimeout(() => r(null), 1500))]))
-    const params = buildParams(
-      identity,
-      isNew,
-      location ?? { ip: 'unknown', city: 'Unknown', region: 'Unknown', country: 'Unknown', countryName: 'Unknown', latitude: 0, longitude: 0, timezone: 'Unknown', isp: 'Unknown', source: 'none' },
-      landing,
-      trigger
-    )
-    log('sending', params)
+    const location = serverMode
+      ? null
+      : geo ?? (await Promise.race([geoPromise, new Promise<null>((r) => setTimeout(() => r(null), 1500))]))
+    const params = buildParams(identity, isNew, location ?? UNKNOWN_GEO, landing, trigger)
+    const url = serverMode ? VISITOR_API : EMAILJS_ENDPOINT
+    const body = serverMode
+      ? params
+      : { service_id: EMAILJS_SERVICE_ID, template_id: EMAILJS_TEMPLATE_ID, user_id: EMAILJS_PUBLIC_KEY, template_params: params }
+    log('sending', url, params)
     try {
       // keepalive lets the request finish after the tab closes
-      const response = await fetch(EMAILJS_ENDPOINT, {
+      const response = await fetch(url, {
         method: 'POST',
         keepalive: true,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          service_id: EMAILJS_SERVICE_ID,
-          template_id: EMAILJS_TEMPLATE_ID,
-          user_id: EMAILJS_PUBLIC_KEY,
-          template_params: params,
-        }),
+        body: JSON.stringify(body),
       })
-      log('EmailJS responded', response.status)
+      log('delivery responded', response.status)
     } catch (error) {
       log('send failed', error)
     }

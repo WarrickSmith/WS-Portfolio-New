@@ -1,6 +1,42 @@
 # Visitor notifications
 
-The site emails the owner about **unique visitors** through EmailJS. Code: `src/tracking/visitor.ts` and `src/tracking/engagement.ts`.
+The site emails the owner about **unique visitors**. Browser code: `src/tracking/visitor.ts` and `src/tracking/engagement.ts`. Server code: `server/server.mjs`.
+
+## Delivery: SMTP (recommended) or EmailJS
+
+| | SMTP mode | EmailJS mode |
+|---|---|---|
+| When | `SMTP_HOST`, `SMTP_USER` and `SMTP_PASS` are set on the container | SMTP not configured (the default) |
+| Path | Browser → `POST /api/visit` on the site itself → server looks up the location → email over SMTP | Browser looks up the location → EmailJS API |
+| Monthly cap | None (your mail provider's normal sending limits) | About 200 emails a month on EmailJS's free plan, shared with the contact form |
+| Ad-blockers | Same-origin request, rarely blocked; the browser calls no third party | `ipapi.co`, `geojs.io` and `api.emailjs.com` can be blocked |
+| Template | Built in (`server/server.mjs`) | Your EmailJS template (see below) |
+
+`docker-entrypoint.sh` picks the mode at start-up and tells the browser through `config.js`; SMTP credentials never reach the browser. The contact form still uses EmailJS in both modes.
+
+### SMTP settings (Portainer stack environment)
+
+| Variable | Example | Notes |
+|---|---|---|
+| `SMTP_HOST` | `mail.example.co.nz` | Your mail provider's outgoing server |
+| `SMTP_PORT` | `465` | 465 = TLS from the start (default); 587 = STARTTLS |
+| `SMTP_SECURE` | `true` | Optional; defaults to `true` on port 465, `false` otherwise |
+| `SMTP_USER` | `warrick@example.co.nz` | Mailbox login |
+| `SMTP_PASS` | (secret) | Mailbox password or app password |
+| `NOTIFY_TO` | `warrick@example.co.nz` | Defaults to `SMTP_USER` |
+| `NOTIFY_FROM` | `Portfolio visitors <warrick@example.co.nz>` | Defaults to `SMTP_USER`; most providers require your own address |
+| `NOTIFY_PER_IP_PER_HOUR` | `4` | Abuse limit per address |
+| `NOTIFY_DAILY_LIMIT` | `250` | Abuse limit for the whole site |
+
+The container log shows which mode is active at start-up and one line per email sent.
+
+### Server-side safeguards
+
+- Only a fixed list of fields is accepted; everything else is dropped. Text is cleaned of control characters, capped in length and HTML-escaped in the email.
+- The subject line is built by the server from the visit number, never from text the browser sends.
+- One email per visitor (address + browser) per day, even from a private window; at most 4 per address per hour and 250 per day.
+- Requests over 16 KB get 413; non-JSON gets 415.
+- The visitor's address comes from `X-Real-IP`, or the last `X-Forwarded-For` entry, as set by NGINX.
 
 ## Rules
 
@@ -45,7 +81,7 @@ New parameters:
 | `links_clicked` | `github, email, raceday:Live site` |
 | `send_trigger` | `left the page` / `still browsing after 60s` |
 
-## Fixing the blank in the subject line
+## EmailJS mode: fixing the blank in the subject line
 
 Emails arrived as "New Portfolio Visitor from ␣ at Hamilton": the template's subject uses a variable the site never sent. In the EmailJS dashboard, open the visitor template and set **Subject** to:
 
@@ -53,7 +89,7 @@ Emails arrived as "New Portfolio Visitor from ␣ at Hamilton": the template's s
 {{email_subject}}
 ```
 
-## Suggested template body
+## EmailJS mode: suggested template body
 
 Paste into the template's HTML editor (Content → Edit content → `</>`):
 
@@ -80,6 +116,7 @@ Paste into the template's HTML editor (Content → Edit content → `</>`):
 
 ## Limits worth knowing
 
-- EmailJS's free plan allows about 200 emails a month, shared with the contact form. One email per visitor per day keeps well inside that for a personal site.
-- Privacy extensions can block `ipapi.co`, `get.geojs.io` or `api.emailjs.com`; those visits are not reported. A small server-side endpoint in the existing container would remove that gap (see the redesign notes).
+- In EmailJS mode, the free plan's ~200 emails a month are shared with the contact form; SMTP mode removes that cap for visitor emails.
+- In EmailJS mode, privacy extensions can block the third-party calls; SMTP mode avoids them.
+- Visitors who block JavaScript, and in-memory server limits after a container restart, are not tracked or remembered.
 - Mobile-network locations are approximate: carriers route through regional gateways.

@@ -7,7 +7,7 @@ services:
     ports:
       - '3000:3000'
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000"]
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000/healthz"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -21,3 +21,11 @@ services:
       DEBUG_VISITOR_TRACKING: ${DEBUG_VISITOR_TRACKING:-false}
       API_URL: ${API_URL:-http://localhost:3000}
       ENABLE_VISITOR_TRACKING: ${ENABLE_VISITOR_TRACKING:-false}
+      # Optional: send visitor emails from the server over SMTP instead of EmailJS (no monthly cap).
+      # Leave SMTP_HOST empty to keep using EmailJS. These values stay on the server.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      NOTIFY_TO: ${NOTIFY_TO:-}
+      NOTIFY_FROM: ${NOTIFY_FROM:-}

@@ -15,7 +15,7 @@ Planned production target: `https://ws.wsapz.com`
 - Geist and Geist Mono (self-hosted via Fontsource)
 - Webpack 5
 - EmailJS + reCAPTCHA
-- Docker multi-stage runtime on Node 24 Alpine
+- Docker multi-stage runtime on Node 24 Alpine, served by `server/server.mjs` (static site + SMTP visitor endpoint)
 
 ## Local Development
 
@@ -84,7 +84,7 @@ Use:
 
 ## Visitor notifications
 
-Unique-visitor emails (new and returning, with what each visitor looked at) are described in [docs/visitor-notifications.md](./docs/visitor-notifications.md). Visit the live site once with `?owner=on` to stop your own browser sending them.
+Unique-visitor emails (new and returning, with what each visitor looked at) are described in [docs/visitor-notifications.md](./docs/visitor-notifications.md). Set the `SMTP_*` variables on the container to send them from the server with no EmailJS monthly cap; without them the browser uses EmailJS. Visit the live site once with `?owner=on` to stop your own browser sending them.
 
 ## Documentation
 
