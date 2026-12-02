@@ -76,6 +76,16 @@ const Header = ({ ready }: { ready: boolean }) => {
               Auckland {time}
             </span>
             <a
+              href={profile.githubUrl}
+              target="_blank"
+              rel="noreferrer"
+              data-track-link="github"
+              className="grid h-10 w-10 place-items-center rounded-full border border-border-subtle text-text-secondary transition-colors hover:border-border-accent hover:text-text-accent"
+            >
+              <span className="sr-only">GitHub profile</span>
+              <Icon name="github" size={16} />
+            </a>
+            <a
               href="#contact"
               className="hidden items-center gap-2 rounded-full border border-border-subtle bg-bg-card/60 px-3.5 py-2 text-caption text-text-secondary transition-colors hover:border-border-accent hover:text-text-primary tablet:inline-flex"
             >

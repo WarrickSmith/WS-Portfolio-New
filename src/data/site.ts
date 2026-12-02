@@ -7,7 +7,7 @@ export const profile = {
   timeZone: 'Pacific/Auckland',
   email: 'warrick@baybox.co.nz',
   githubUrl: 'https://github.com/WarrickSmith',
-  availability: 'Open to roles & project work',
+  availability: 'Available for projects & contracts',
   headline: ['Software,', 'orchestrated.'],
   intro:
     'I direct teams of AI agents to specify, build and ship production software — and bring five years of full-stack engineering to every decision they make.',
@@ -140,13 +140,13 @@ export type TimelineItem = {
 
 export const timeline: TimelineItem[] = [
   {
-    period: '2025 —',
-    role: 'AI orchestration',
-    org: 'Independent products',
-    note: 'Desktop, real-time and web products built by directing AI agents end to end.',
+    period: 'Now',
+    role: 'Independent AI orchestration engineer',
+    org: 'Consulting · contracts',
+    note: 'Product builds and contract work delivered by directing AI agents end to end, alongside my own desktop, real-time and web products.',
   },
   {
-    period: '2022 —',
+    period: '2022',
     role: 'Full Stack Developer',
     org: 'NEO',
     note: 'Banking applications with React, TypeScript, Node, MongoDB and AWS.',
@@ -168,18 +168,18 @@ export const timeline: TimelineItem[] = [
 export const about = {
   title: 'Engineer first. Then conductor.',
   paragraphs: [
-    'I came to software from business: brokering company sales and implementing ITSM processes. Since 2022 I have built banking software in production.',
-    'Today I put that judgement to work directing AI agents. I write the brief and the rules, the agents do the volume, and nothing ships until it passes the tests and I have checked it on real data.',
+    'I came to software from business: brokering company sales and implementing ITSM processes. From 2022 I built banking software in production at NEO.',
+    'Now I work independently, directing AI agents. I write the brief and the rules, the agents do the volume, and nothing ships until it passes the tests and I have checked it on real data.',
   ],
 }
 
 export const contact = {
   title: 'Have something to build?',
   intro:
-    'Hiring for an AI-focused engineer, or need a product taken from idea to release? Tell me about it.',
+    'Need a product taken from idea to release, or an AI-focused engineer on contract? Tell me about it.',
   intents: [
-    { id: 'role', label: 'A role', prompt: 'Hi Warrick — I’m hiring for a role and would like to talk about…' },
     { id: 'project', label: 'A project', prompt: 'Hi Warrick — I have a project I’d like built. In short…' },
+    { id: 'contract', label: 'A contract or role', prompt: 'Hi Warrick — I’m looking for an AI-focused engineer for a contract or role. In short…' },
     { id: 'other', label: 'Something else', prompt: '' },
   ],
 }

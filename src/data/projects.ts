@@ -148,15 +148,17 @@ export const projects: Project[] = [
     kicker: 'Web app · Next.js + Appwrite',
     tagline: 'Competition music for ice-skating events, modernised.',
     summary:
-      'Skaters upload their routine music per grade; admins run competitions. Re-platformed onto Next.js 16, React 19 and Tailwind 4 with AI agents doing the heavy lifting.',
-    orchestration: ['AI-assisted upgrade', 'BMad project docs'],
+      'Skaters upload their routine music per grade; admins run competitions. About 80% of the code was written by AI agents, including the move to Next.js 16, React 19 and Tailwind 4.',
+    orchestration: ['~80% AI-written', 'BMad project docs'],
     stack: ['Next.js 16', 'React 19', 'Appwrite', 'Zod', 'shadcn/ui'],
     facts: [
+      { value: '~80%', label: 'AI-written code' },
       { value: '2', label: 'user roles' },
+      { value: 'Next.js 16', label: 'upgraded to' },
       { value: 'Live', label: 'in use' },
     ],
     brief: 'Replace email attachments and USB sticks with one place for every competitor’s music.',
-    role: 'Designed and built it, then directed agents through a full framework and dependency upgrade.',
+    role: 'Designed it, then directed the AI agents that wrote most of the code, through the first build and a full framework and dependency upgrade.',
     result: 'Role-based upload, metadata extraction and standardised file naming for competition day.',
     cover: {
       src: musicManager,
