@@ -9,6 +9,7 @@ declare namespace NodeJS {
     DEBUG_VISITOR_TRACKING?: string;
     API_URL?: string;
     ENABLE_VISITOR_TRACKING?: string;
+    VISITOR_API?: string;
   }
 }
 
@@ -21,6 +22,7 @@ interface RuntimeEnv {
   DEBUG_VISITOR_TRACKING?: string;
   API_URL?: string;
   ENABLE_VISITOR_TRACKING?: string;
+  VISITOR_API?: string;
 }
 
 interface Window {

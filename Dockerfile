@@ -14,8 +14,11 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 
-RUN npm install -g serve@14.2.5 --no-audit --no-fund \
+# Runtime server (static site + SMTP visitor emails): two small dependencies only
+COPY server/package.json server/package-lock.json ./server/
+RUN npm ci --omit=dev --prefix server --no-audit --no-fund \
   && npm cache clean --force
+COPY server/server.mjs ./server/
 
 COPY --from=build /app/dist ./dist
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh

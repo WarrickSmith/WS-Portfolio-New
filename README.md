@@ -1,6 +1,8 @@
 # WS-Portfolio-New
 
-Modern portfolio site for Warrick Smith, rebuilt on React 19, TypeScript 6, Tailwind CSS 4, and Webpack 5.
+Portfolio site for Warrick Smith, AI Orchestration Engineer. Single-page, dark, motion-led: a canvas "orchestration field" hero, scroll-driven project features with shared-element case studies, a five-stage method track and a contact form.
+
+Built on React 19, TypeScript 6, Tailwind CSS 4, Framer Motion 12 and Webpack 5. Content lives in `src/data/site.ts` and `src/data/projects.ts`.
 
 Planned production target: `https://ws.wsapz.com`
 
@@ -10,9 +12,10 @@ Planned production target: `https://ws.wsapz.com`
 - TypeScript 6.0.x
 - Tailwind CSS 4
 - Framer Motion 12
+- Geist and Geist Mono (self-hosted via Fontsource)
 - Webpack 5
 - EmailJS + reCAPTCHA
-- Docker multi-stage runtime on Node 24 Alpine
+- Docker multi-stage runtime on Node 24 Alpine, served by `server/server.mjs` (static site + SMTP visitor endpoint)
 
 ## Local Development
 
@@ -78,6 +81,10 @@ Use:
 - `npm run build`
 - `docker compose config`
 - manual browser verification
+
+## Visitor notifications
+
+Unique-visitor emails (new and returning, with what each visitor looked at) are described in [docs/visitor-notifications.md](./docs/visitor-notifications.md). Set the `SMTP_*` variables on the container to send them from the server with no EmailJS monthly cap; without them the browser uses EmailJS. Visit the live site once with `?owner=on` to stop your own browser sending them.
 
 ## Documentation
 

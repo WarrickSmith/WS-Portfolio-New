@@ -33,9 +33,11 @@ The `Dockerfile` is multi-stage:
 
 1. install dependencies
 2. run `npm run build`
-3. copy `dist/` into a small runtime image
-4. run `docker-entrypoint.sh`
-5. start `serve -s /app/dist -l 3000`
+3. copy `dist/` and `server/` (two production dependencies: `serve-handler`, `nodemailer`) into a small runtime image
+4. run `docker-entrypoint.sh`, which writes `config.js` and decides the visitor-email mode
+5. start `node /app/server/server.mjs` on port 3000 (static site, `/api/visit`, `/healthz`)
+
+Optional SMTP variables for visitor emails are listed in [visitor-notifications.md](./visitor-notifications.md).
 
 ## Runtime Environment Injection
 

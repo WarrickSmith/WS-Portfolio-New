@@ -7,6 +7,7 @@ const buildEnv: RuntimeEnv = {
   DEBUG_VISITOR_TRACKING: process.env.DEBUG_VISITOR_TRACKING,
   API_URL: process.env.API_URL,
   ENABLE_VISITOR_TRACKING: process.env.ENABLE_VISITOR_TRACKING,
+  VISITOR_API: process.env.VISITOR_API,
 }
 
 const getRuntimeEnv = (): RuntimeEnv | undefined => {
@@ -39,6 +40,8 @@ export const DEBUG_VISITOR_TRACKING = parseFeatureFlag(
   readEnv('DEBUG_VISITOR_TRACKING')
 )
 export const API_URL = readEnv('API_URL')
+/** Same-origin visitor endpoint; set by docker-entrypoint.sh only when the server has SMTP configured. */
+export const VISITOR_API = readEnv('VISITOR_API')
 export const ENABLE_VISITOR_TRACKING = parseFeatureFlag(
   readEnv('ENABLE_VISITOR_TRACKING')
 )

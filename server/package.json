@@ -1,0 +1,17 @@
+{
+  "name": "ws-portfolio-server",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Runtime server for the portfolio container: static site plus SMTP visitor notifications.",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "nodemailer": "10.6.0",
+    "serve-handler": "6.1.8"
+  }
+}
