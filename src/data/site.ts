@@ -146,7 +146,7 @@ export const timeline: TimelineItem[] = [
     note: 'Product builds and contract work delivered by directing AI agents end to end, alongside my own desktop, real-time and web products.',
   },
   {
-    period: '2022',
+    period: '2022 — 24',
     role: 'Full Stack Developer',
     org: 'NEO',
     note: 'Banking applications with React, TypeScript, Node, MongoDB and AWS.',
@@ -168,7 +168,7 @@ export const timeline: TimelineItem[] = [
 export const about = {
   title: 'Engineer first. Then conductor.',
   paragraphs: [
-    'I came to software from business: brokering company sales and implementing ITSM processes. From 2022 I built banking software in production at NEO.',
+    'I came to software from business: brokering company sales and implementing ITSM processes. From 2022 to 2024 I built banking software in production at NEO.',
     'Now I work independently, directing AI agents. I write the brief and the rules, the agents do the volume, and nothing ships until it passes the tests and I have checked it on real data.',
   ],
 }
