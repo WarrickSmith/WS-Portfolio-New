@@ -15,7 +15,7 @@ import {
   RECAPTCHA_SITE_KEY,
 } from '../../config/env'
 import { cn } from '../../lib/cn'
-import FaIcon from '../common/FaIcon'
+import Icon from '../ui/Icon'
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const SUBMISSION_TIMEOUT_MS = 15000
@@ -115,7 +115,12 @@ const validateValues = (values: FormValues): FormErrors => {
   return nextErrors
 }
 
-const ContactForm = () => {
+type ContactFormProps = {
+  /** Text to place in the message field; `key` changes each time a new prefill is requested. */
+  prefill?: { key: number; text: string }
+}
+
+const ContactForm = ({ prefill }: ContactFormProps) => {
   const formRef = useRef<HTMLFormElement>(null)
   const recaptchaRef = useRef<ReCAPTCHA>(null)
   const successResetTimerRef = useRef<number | null>(null)
@@ -134,6 +139,12 @@ const ContactForm = () => {
   const [captchaStatus, setCaptchaStatus] = useState<CaptchaStatus>(
     RECAPTCHA_SITE_KEY ? 'idle' : 'unavailable'
   )
+
+  useEffect(() => {
+    if (!prefill) return
+    setValues((current) => ({ ...current, message: prefill.text }))
+    setInteractionPhase(prefill.text ? 'filling' : 'empty')
+  }, [prefill])
 
   useEffect(() => {
     return () => {
@@ -432,16 +443,6 @@ const ContactForm = () => {
       data-form-state={phase}
       className="flex flex-col gap-6"
     >
-      <div className="space-y-3">
-        <h3 className="text-callout font-medium text-text-accent">
-          Send a message
-        </h3>
-        <p className="max-w-[56ch] text-body-sm text-text-secondary">
-          Share a quick introduction, the role or project you have in mind, and
-          any useful context. I will get back to you as soon as I can.
-        </p>
-      </div>
-
       <div
         role="status"
         aria-live="polite"
@@ -465,13 +466,13 @@ const ContactForm = () => {
             {
               name: 'user_name',
               type: 'text',
-              icon: 'faUser',
+              icon: 'user',
               autoComplete: 'name',
             },
             {
               name: 'user_email',
               type: 'email',
-              icon: 'faEnvelope',
+              icon: 'mail',
               autoComplete: 'email',
             },
           ] as const
@@ -497,7 +498,7 @@ const ContactForm = () => {
                 )}
               >
                 <span aria-hidden="true" className="pt-1 text-text-secondary">
-                  <FaIcon icon={field.icon} />
+                  <Icon name={field.icon} size={16} />
                 </span>
                 <input
                   id={fieldId}
@@ -551,7 +552,7 @@ const ContactForm = () => {
             )}
           >
             <span aria-hidden="true" className="pt-1 text-text-secondary">
-              <FaIcon icon="faComments" />
+              <Icon name="message" size={16} />
             </span>
             <textarea
               id={fieldIds.message}
@@ -624,14 +625,14 @@ const ContactForm = () => {
         disabled={submitDisabled}
         aria-busy={phase === 'submitting'}
         className={cn(
-          'inline-flex min-h-12 items-center justify-center rounded-sm border px-4 py-4 text-body-sm font-semibold transition-[border-color,background-color,color,box-shadow,opacity] duration-150 focus-visible:outline-none focus-visible:shadow-focus-ring motion-reduce:transition-none',
+          'inline-flex min-h-12 items-center justify-center rounded-full border px-4 py-4 text-body-sm font-semibold transition-[border-color,background-color,color,box-shadow,opacity] duration-150 focus-visible:outline-none focus-visible:shadow-focus-ring motion-reduce:transition-none',
           phase === 'success'
             ? 'border-success bg-success/10 text-success'
             : phase === 'error'
               ? 'border-error bg-error/10 text-error'
               : phase === 'submitting'
                 ? 'border-info bg-info/10 text-info'
-                : 'border-border-accent bg-accent-primary text-text-primary hover:opacity-90',
+                : 'border-border-accent bg-accent-primary text-text-inverse hover:brightness-110',
           submitDisabled && phase !== 'success' && 'cursor-not-allowed opacity-60'
         )}
       >
