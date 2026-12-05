@@ -2,12 +2,14 @@ import msfs2Drawer from '../assets/work/msfs2-library-drawer.webp'
 import msfs2Palette from '../assets/work/msfs2-command-palette.webp'
 import msfs2Library from '../assets/work/msfs2-library.webp'
 import msfs1Dashboard from '../assets/work/msfs1-dashboard.webp'
-import msfs1Import from '../assets/work/msfs1-import.webp'
+import msfs1Library from '../assets/work/msfs1-library.webp'
 import racedayRace from '../assets/work/raceday-race.webp'
 import racedayGemini from '../assets/work/raceday-concept-gemini.webp'
 import racedayChatGpt from '../assets/work/raceday-concept-chatgpt.webp'
 import racedayFinal from '../assets/work/raceday-concept-final.webp'
 import musicManager from '../assets/work/music-manager.webp'
+import musicManagerLight from '../assets/work/music-manager-light.webp'
+import musicManagerLogin from '../assets/work/music-manager-login.webp'
 
 export type ProjectImage = {
   src: string
@@ -66,11 +68,11 @@ export const projects: Project[] = [
       '25,700 lines replacing 144,000. A crash-recovery “kill-point” test matrix proves no package is ever lost. Thirteen releases in eleven days, delivered through a private registry with in-app updates.',
     cover: {
       src: msfs2Drawer,
-      alt: 'MSFS-PM-Claude library view with a package drawer open for London Heathrow.',
+      alt: 'MSFS-PM-Claude 1.0.9 library with the package drawer open for London Heathrow, showing the active package, Microsoft’s airport and an archived alternative.',
     },
     gallery: [
-      { src: msfs2Library, alt: 'Library tree grouped by region, country and airport.', caption: 'One library, grouped the way pilots think.' },
-      { src: msfs2Palette, alt: 'Command palette searching the library.', caption: 'Keyboard-first: every action one search away.' },
+      { src: msfs2Library, alt: 'MSFS-PM-Claude library tree grouped by region, country and airport.', caption: 'One library, grouped the way pilots think.' },
+      { src: msfs2Palette, alt: 'MSFS-PM-Claude command palette searching the library for EGLL.', caption: 'Keyboard-first: every action one search away.' },
     ],
     links: [],
     note: 'Source available on request.',
@@ -99,10 +101,10 @@ export const projects: Project[] = [
       'In daily use and has never lost a package. Its seven months of lessons became the specification for the Rust rebuild.',
     cover: {
       src: msfs1Dashboard,
-      alt: 'MSFS Package Manager dashboard in dark mode with library, staged and audit panels.',
+      alt: 'MSFS Package Manager dashboard in dark mode with library counts, the import folder and recent installs.',
     },
     gallery: [
-      { src: msfs1Import, alt: 'Import mission-control mockup with batch progress.', caption: 'Agent-produced UX mockups drove each epic.' },
+      { src: msfs1Library, alt: 'MSFS Package Manager library listing active MSFS 2024 packages with airport, country and status.', caption: 'The shipped library: every package identified, with its airport, country and status.' },
     ],
     links: [],
     note: 'Source available on request.',
@@ -131,7 +133,7 @@ export const projects: Project[] = [
       'A Fastify pipeline polls the TAB API into PostgreSQL; LISTEN/NOTIFY fans changes out over server-sent events to a Next.js dashboard.',
     cover: {
       src: racedayRace,
-      alt: 'RaceDay race view with a money-flow timeline grid, pools and a countdown.',
+      alt: 'RaceDay race view for a live Ellerslie race: money flow by runner in five-minute columns, pools and the countdown to the start.',
     },
     galleryTitle: 'Three AI concepts, one direction',
     gallery: [
@@ -146,25 +148,28 @@ export const projects: Project[] = [
     index: '04',
     title: 'Music Manager',
     kicker: 'Web app · Next.js + Appwrite',
-    tagline: 'Competition music for ice-skating events, modernised.',
+    tagline: 'Competition music, sorted before skaters hit the ice.',
     summary:
-      'Skaters upload their routine music per grade; admins run competitions. About 80% of the code was written by AI agents, including the move to Next.js 16, React 19 and Tailwind 4.',
+      'Skaters upload their programme music for each grade and check it plays; club admins set deadlines, see what is missing and export everything in running order. About 80% of the code was written by AI agents.',
     orchestration: ['~80% AI-written', 'BMad project docs'],
     stack: ['Next.js 16', 'React 19', 'Appwrite', 'Zod', 'shadcn/ui'],
     facts: [
       { value: '~80%', label: 'AI-written code' },
       { value: '2', label: 'user roles' },
-      { value: 'Next.js 16', label: 'upgraded to' },
+      { value: 'Zip', label: 'export in running order' },
       { value: 'Live', label: 'in use' },
     ],
-    brief: 'Replace email attachments and USB sticks with one place for every competitor’s music.',
-    role: 'Designed it, then directed the AI agents that wrote most of the code, through the first build and a full framework and dependency upgrade.',
-    result: 'Role-based upload, metadata extraction and standardised file naming for competition day.',
+    brief: 'Replace email attachments and USB sticks with one place for every competitor’s music, ready before competition day.',
+    role: 'Designed it, then directed the AI agents that wrote most of the code: the first build, the move to Next.js 16, React 19 and Tailwind 4, and the October 2026 redesign.',
+    result: 'Upload deadlines, one file per skater per grade with safe replace, missing-music lists, zip export in running order, a shared mini player, and one-click repair for MP3s that browsers stop playing part-way through.',
     cover: {
       src: musicManager,
-      alt: 'Music Manager landing page in dark theme with upload, organise and preview features.',
+      alt: 'Music Manager landing page in its dark theme: “Competition music, sorted before you hit the ice.”',
     },
-    gallery: [],
+    gallery: [
+      { src: musicManagerLight, alt: 'Music Manager landing page in its light theme.', caption: 'Light and dark themes, remembered per visitor.' },
+      { src: musicManagerLogin, alt: 'Music Manager sign-in screen.', caption: 'Sign-in leads to role-based admin and competitor dashboards.' },
+    ],
     links: [
       { label: 'Live site', href: 'https://mm.wsapz.com' },
       { label: 'Code', href: 'https://github.com/WarrickSmith/music-manager' },
