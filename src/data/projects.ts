@@ -85,10 +85,6 @@ export const projects: Project[] = [
       { src: musicGrades, caption: 'Manage grades, set deadlines and open the competition for uploads' },
       { src: musicCompetitor, caption: 'Skaters can upload, review and play their music for each competition' },
     ],
-    links: [
-      { label: 'Visit Music Manager', href: 'https://mm.wsapz.com' },
-      { label: 'View code', href: 'https://github.com/WarrickSmith/music-manager' },
-      { label: 'Export tests', href: 'https://github.com/WarrickSmith/music-manager/blob/main/tests/export-plan.test.ts' },
-    ],
+    links: [{ label: 'Visit Music Manager', href: 'https://mm.wsapz.com' }],
   },
 ]
