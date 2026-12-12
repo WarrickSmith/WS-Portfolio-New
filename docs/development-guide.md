@@ -5,6 +5,7 @@ Start with the [local setup](../README.md). The root and server each have a lock
 | Command | Purpose |
 | --- | --- |
 | `npm run dev` | Webpack hot reload on port 3000. Reads `.env` for the contact form and keeps visitor reports off |
+| `npm run mail:config` | Check the local mail settings for common formatting and override problems without connecting |
 | `npm run mail:check` | Test the SMTP connection and login, and check that both reCAPTCHA settings exist. Sends no mail |
 | `npm run build` | Type-check and build production assets |
 | `npm start` | Serve the build and email routes on port 3000, optionally reading local `.env` |

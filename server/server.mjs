@@ -1,8 +1,10 @@
 // Portfolio runtime. Only the allowlisted public configuration is sent to the browser.
 import { deliverContact } from './contact.mjs'
 import crypto from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
+import { parseEnv } from 'node:util'
 import nodemailer from 'nodemailer'
 import handler from 'serve-handler'
 
@@ -325,12 +327,47 @@ export const server = http.createServer((req, res) => {
   runtimeRoutes(req, res, () => serveStatic(req, res))
 })
 
-// Exercise the configured TLS connection and login without sending to any recipient.
-const checkMail = async () => {
+// Report setting names only. Never log raw lines, credential values or SMTP replies.
+const smtpWarnings = () => {
+  const issues = []
+  if (process.execArgv.includes('--env-file-if-exists=.env') && existsSync('.env')) {
+    const source = readFileSync('.env', 'utf8')
+    const file = parseEnv(source)
+    const seen = new Set()
+    for (const [, key, raw] of source.matchAll(/^[ \t]*(?:export[ \t]+)?(SMTP_HOST|SMTP_PORT|SMTP_SECURE|SMTP_USER|SMTP_PASS)[ \t]*=[ \t]*(.*)$/gm)) {
+      if (seen.has(key)) issues.push(`${key} appears more than once in .env.`)
+      seen.add(key)
+      if (key === 'SMTP_PASS' && !/^['"`]/.test(raw) && /(?:^|\S)#/.test(raw)) {
+        issues.push('Node treats an unquoted # in SMTP_PASS as a comment. Quote the full password in .env.')
+      }
+    }
+    for (const key of seen) {
+      if (file[key] !== env[key]) issues.push(`${key} differs from .env. Check for an exported shell variable.`)
+    }
+  }
+  for (const key of ['SMTP_USER', 'SMTP_PASS']) {
+    const value = env[key]
+    if (value && (value !== value.trim() || /[\r\n]/.test(value))) {
+      issues.push(`Check ${key} for unintended whitespace or line breaks.`)
+    }
+    if (/^[“‘]|[”’]$/.test(value || '')) issues.push(`Check ${key} for curly quotes. Use straight quotes in .env.`)
+  }
+  return issues
+}
+
+const checkMail = async (offline) => {
+  const warnings = smtpWarnings()
+  for (const warning of warnings) console.warn(warning)
   const missing = [...missingSmtp, ...missingCaptcha]
   if (missing.length) {
     console.error('Missing contact settings:', missing.join(', '))
     process.exitCode = 1
+  }
+  if (offline) {
+    if (warnings.length) process.exitCode = 1
+    if (!warnings.length && !missing.length) console.log('No obvious mail configuration issues found.')
+    console.log('Offline check only. No connection or login attempted.')
+    return
   }
   if (!mailer) return
   try {
@@ -339,12 +376,15 @@ const checkMail = async () => {
     if (contactReady) console.log('Both reCAPTCHA keys are present. Test verification and delivery in the contact form.')
   } catch (error) {
     console.error('SMTP check failed:', error.code || 'unknown error', error.responseCode || '')
+    if (error.responseCode === 535) {
+      console.error('The SMTP server rejected the login. Check the outgoing account username and password, and whether the provider requires an app password or SMTP access to be enabled.')
+    }
     process.exitCode = 1
   }
 }
 
 if (import.meta.main && process.argv.includes('--check-mail')) {
-  checkMail()
+  checkMail(process.argv.includes('--offline'))
 } else if (import.meta.main) {
   server.listen(PORT, () => {
     console.log(`Portfolio serving ${STATIC_DIR} on :${PORT}`)

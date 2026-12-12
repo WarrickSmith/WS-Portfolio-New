@@ -1,8 +1,39 @@
 // Run with Node's built-in test runner. Neither SMTP nor Google is contacted.
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { once } from 'node:events'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
 import nodemailer from 'nodemailer'
+
+test('offline mail checks catch parsing and override issues without exposing values', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'portfolio-mail-'))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  const check = (passwordLine, env = {}) => {
+    writeFileSync(join(cwd, '.env'), [
+      'SMTP_HOST=mail.example.invalid', 'SMTP_USER=user@example.invalid',
+      'RECAPTCHA_SITE_KEY=sample-public', 'RECAPTCHA_SECRET_KEY=sample-secret',
+      'SMTP_PASS=' + passwordLine,
+    ].join('\n'))
+    const result = spawnSync(process.execPath, [
+      '--env-file-if-exists=.env', join(import.meta.dirname, 'server.mjs'), '--check-mail', '--offline',
+    ], { cwd, env, encoding: 'utf8', timeout: 5000 })
+    const output = result.stdout + result.stderr
+    assert.doesNotMatch(output, /sample|example\.invalid|override-value/)
+    assert.match(output, /No connection or login attempted/)
+    return { status: result.status, output }
+  }
+  assert.equal(check("'sample#password'").status, 0)
+  const hash = check('sample#password')
+  assert.equal(hash.status, 1)
+  assert.match(hash.output, /unquoted #/)
+  assert.match(check('sample\nSMTP_PASS=sample2').output, /more than once/)
+  assert.match(check('sample', { SMTP_PASS: 'override-value' }).output, /differs from .env/)
+  assert.match(check('“sample”').output, /curly quotes/)
+  assert.match(check("' sample '").output, /whitespace/)
+})
 
 test('an incomplete mail configuration never offers or accepts delivery', async t => {
   const env = { ...process.env }

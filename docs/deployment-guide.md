@@ -6,8 +6,10 @@ The [workflow](../.github/workflows/ci.yml) publishes `registry.wsapz.com/ws-por
 
 ```sh
 docker build -t portfolio-review .
-docker run --rm --env-file .env -p 127.0.0.1:3000:3000 portfolio-review
+docker run --rm -p 127.0.0.1:3000:3000 --mount "type=bind,src=$PWD/.env,dst=/app/.env,readonly" portfolio-review node --env-file=.env server/server.mjs
 ```
+
+The read-only mount lets Node parse the same local `.env` file during this optional Docker review. Docker's own `--env-file` option can retain surrounding quotes.
 
 ## Test in development
 
@@ -17,11 +19,17 @@ docker run --rm --env-file .env -p 127.0.0.1:3000:3000 portfolio-review
 4. Run `npm run mail:check`. A successful check confirms the SMTP connection, encryption and login. It checks only the presence of the reCAPTCHA keys. It sends no mail. For an authentication error, check the login, app password and whether your provider permits password-based SMTP.
 5. Run `npm run dev` and open [the form](http://localhost:3000/#contact). Focus a field to load verification. Complete the form and confirm that the message arrives in `CONTACT_TO`. Restart after editing `.env`. To test visitor reports, stop the development server, set `ENABLE_VISITOR_TRACKING=true`, then run `npm run build` and `npm start`.
 
+## Troubleshooting SMTP login
+
+An `EAUTH 535` response means the server rejected the login. In the project's Node `.env` file, an unquoted `#` starts a comment. For example, `SMTP_PASS='example#only'` preserves the entire sample password. Use straight double quotes instead if the password contains a single quote and no double quotes. Keep the password private.
+
+Run `npm run mail:config` for an offline check. It reports missing settings, duplicate SMTP entries, some quoting issues and differences between the file and the running environment. An exported shell variable takes precedence over the file. Then run `npm run mail:check` to verify the login. Use the contact form to test reCAPTCHA and delivery.
+
 ## Portainer settings
 
 In **Stacks → portfolio stack → Editor → Environment variables**, use the same names as the [environment template](../.env.example). Paste the values into the individual fields or use **Load variables from .env file**. Keep secrets out of Git and the Compose editor. Use keys registered for `ws.wsapz.com` in production and set `ENABLE_VISITOR_TRACKING=true` to receive visitor emails. Keep `DEBUG_VISITOR_TRACKING=false`.
 
-After the reviewed image is available, update the stack to recreate the container with the new settings. From its console, `node server/server.mjs --check-mail` runs the same login check. A container restart alone keeps its old environment. The browser receives only the public site key and two boolean flags from `/config.js`.
+When entering `SMTP_PASS` in a Portainer value field, paste the password itself, without the wrapping quotes used in the Node file. After the reviewed image is available, update the stack to recreate the container with the new settings. From its console, `node server/server.mjs --check-mail` runs the same login check. A container restart alone keeps its old environment. The browser receives only the public site key and two boolean flags from `/config.js`.
 
 | Setting | Purpose |
 | --- | --- |
