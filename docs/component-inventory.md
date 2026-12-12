@@ -10,6 +10,6 @@
 | Operations | Workplace example with read-only network review |
 | Method | Expandable steps showing decision-making and verification |
 | About | Portrait and commercial experience |
-| Contact | Contact intent selection and direct email alternatives |
-| ContactForm | Deferred validation, reCAPTCHA, submission and feedback |
+| Contact | Contact section and copyable address |
+| ContactForm | Always-visible fields, validation, deferred reCAPTCHA, same-origin submission and feedback |
 | VisitorTracker | Idempotent browser tracking bootstrap |

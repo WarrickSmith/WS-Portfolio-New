@@ -1,42 +1,50 @@
-import { lazy, Suspense, useState } from 'react'
-import { RECAPTCHA_SITE_KEY } from '../../config/env'
-import { contact, profile } from '../../data/site'
+import { useEffect, useState } from 'react'
+import { profile } from '../../data/site'
 import Icon from '../ui/Icon'
-
-const ContactForm = lazy(() => import('./ContactForm'))
-const configured = Boolean(RECAPTCHA_SITE_KEY)
+import ContactForm from './ContactForm'
 
 const Contact = () => {
-  const [intent, setIntent] = useState<typeof contact.intents[number]>()
+  const [feedback, setFeedback] = useState('')
+
+  useEffect(() => {
+    // The browser can resolve a shared /#contact link before React mounts.
+    if (location.hash === '#contact') {
+      document.getElementById('contact')?.scrollIntoView({ behavior: 'instant' })
+    }
+  }, [])
+
+  const copyAddress = async () => {
+    try {
+      await navigator.clipboard.writeText(profile.email)
+      setFeedback('Email address copied')
+    } catch {
+      setFeedback('Select the address to copy it manually.')
+    }
+  }
+
+  useEffect(() => {
+    if (!feedback) return
+    const timer = window.setTimeout(() => setFeedback(''), 3500)
+    return () => window.clearTimeout(timer)
+  }, [feedback])
+
   return (
     <section id="contact" data-track-section="contact" className="wrap block-section split">
       <div>
         <p className="label">Contact</p>
         <h2>Let’s talk.</h2>
-        <p className="lead">Hiring an engineer or exploring a project? Tell me about the problem you’re working on.</p>
-        <a className="email" href={'mailto:' + profile.email} data-track-link="email">
-          {profile.email} <Icon name="arrowUpRight" size={22} />
-        </a>
-      </div>
-      <div className="enquiry">
-        <h3>What’s on your mind?</h3>
-        <div className="actions">
-          {contact.intents.map(item => configured ? (
-            <button key={item.id} className="btn small" aria-pressed={intent === item}
-              onClick={() => setIntent(item)}>{item.label}</button>
-          ) : (
-            <a key={item.id} className="btn small" data-track-link={'email:' + item.id}
-              href={`mailto:${profile.email}?subject=${encodeURIComponent(item.label)}&body=${encodeURIComponent(item.prompt)}`}>
-              {item.label} <Icon name="mail" size={16} />
-            </a>
-          ))}
+        <p className="lead">Hiring an engineer or exploring a project? Tell me what you’re working on.</p>
+        <div className="email">
+          <Icon name="mail" size={21} />
+          <span>{profile.email}</span>
+          <button type="button" className="icon-button" aria-label="Copy email address" title="Copy email address"
+            data-track-link="copy-email" onClick={copyAddress}>
+            <Icon name="copy" />
+          </button>
         </div>
-        {intent && (
-          <Suspense fallback={<p role="status">Loading form…</p>}>
-            <ContactForm prompt={intent.prompt} />
-          </Suspense>
-        )}
+        <span className="copy-feedback" role="status">{feedback}</span>
       </div>
+      <ContactForm />
     </section>
   )
 }

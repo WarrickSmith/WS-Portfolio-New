@@ -10,6 +10,7 @@
     "dev": "webpack serve --mode development --config webpack.dev.cjs",
     "build": "webpack --mode production --config webpack.prod.cjs",
     "start": "node --env-file-if-exists=.env server/server.mjs",
+    "mail:check": "node --env-file-if-exists=.env server/server.mjs --check-mail",
     "test": "node --test server/mail.test.mjs"
   },
   "dependencies": {

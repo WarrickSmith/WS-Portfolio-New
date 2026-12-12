@@ -14,7 +14,9 @@ const PER_IP_PER_HOUR = Number(env.NOTIFY_PER_IP_PER_HOUR || 4)
 const DAILY_LIMIT = Number(env.NOTIFY_DAILY_LIMIT || 250)
 const GEO_TIMEOUT_MS = 4000
 
-const smtpReady = Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS)
+const missingSmtp = ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS'].filter(key => !env[key]?.trim())
+const missingCaptcha = ['RECAPTCHA_SITE_KEY', 'RECAPTCHA_SECRET_KEY'].filter(key => !env[key]?.trim())
+const smtpReady = missingSmtp.length === 0
 const smtpPort = Number(env.SMTP_PORT || 465)
 const mailer = smtpReady
   ? nodemailer.createTransport({
@@ -32,7 +34,7 @@ const notifyTo = env.NOTIFY_TO || env.SMTP_USER
 const notifyFrom = env.NOTIFY_FROM || `Portfolio <${env.SMTP_USER}>`
 
 const enabled = value => /^(true|1|on|yes)$/i.test(value?.trim() || '')
-const contactReady = Boolean(mailer && env.RECAPTCHA_SECRET_KEY && env.RECAPTCHA_SITE_KEY)
+const contactReady = Boolean(mailer && !missingCaptcha.length)
 const visitorsEnabled = Boolean(mailer && enabled(env.ENABLE_VISITOR_TRACKING))
 const publicConfig = {
   RECAPTCHA_SITE_KEY: contactReady ? env.RECAPTCHA_SITE_KEY : '',
@@ -203,7 +205,7 @@ const buildEmail = (v, geo, ip, userAgent) => {
 
 const handleMail = async (req, res, contact) => {
   if (contact ? !contactReady : !visitorsEnabled) {
-    res.writeHead(404).end()
+    res.writeHead(contact ? 503 : 404).end()
     return
   }
   if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
@@ -283,7 +285,8 @@ const staticConfig = {
   ],
 }
 
-export const server = http.createServer((req, res) => {
+// Shared with Webpack so hot reload uses the same verification and SMTP flow.
+export const runtimeRoutes = (req, res, next) => {
   const url = (req.url || '/').split('?')[0]
   if (url === '/config.js' && (req.method === 'GET' || req.method === 'HEAD')) {
     res.writeHead(200, {
@@ -304,6 +307,10 @@ export const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/plain' }).end('ok')
     return
   }
+  next()
+}
+
+const serveStatic = (req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { Allow: 'GET, HEAD' }).end()
     return
@@ -312,9 +319,33 @@ export const server = http.createServer((req, res) => {
     console.error('[static] error:', error.message)
     if (!res.headersSent) res.writeHead(500).end()
   })
+}
+
+export const server = http.createServer((req, res) => {
+  runtimeRoutes(req, res, () => serveStatic(req, res))
 })
 
-if (import.meta.main) {
+// Exercise the configured TLS connection and login without sending to any recipient.
+const checkMail = async () => {
+  const missing = [...missingSmtp, ...missingCaptcha]
+  if (missing.length) {
+    console.error('Missing contact settings:', missing.join(', '))
+    process.exitCode = 1
+  }
+  if (!mailer) return
+  try {
+    await mailer.verify()
+    console.log('SMTP connection and login succeeded. No message was sent.')
+    if (contactReady) console.log('Both reCAPTCHA keys are present. Test verification and delivery in the contact form.')
+  } catch (error) {
+    console.error('SMTP check failed:', error.code || 'unknown error', error.responseCode || '')
+    process.exitCode = 1
+  }
+}
+
+if (import.meta.main && process.argv.includes('--check-mail')) {
+  checkMail()
+} else if (import.meta.main) {
   server.listen(PORT, () => {
     console.log(`Portfolio serving ${STATIC_DIR} on :${PORT}`)
     console.log(`SMTP configured: ${smtpReady}. Visitor reports: ${visitorsEnabled}. Contact form: ${contactReady}.`)

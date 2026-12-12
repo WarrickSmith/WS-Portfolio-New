@@ -18,7 +18,9 @@ const paths = {
       <path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6" />
     </>
   ),
-  message: <path d="M4 5h16v11H9l-5 4V5Z" />,
+  copy: <><rect x="8" y="8" width="12" height="13" rx="2" /><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" /></>,
+  send: <path d="m21 3-7 18-4-7-7-4 18-7Zm0 0L10 14" />,
+  check: <path d="m5 12 5 5 9-10" />,
   pin: (
     <>
       <path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Z" />

@@ -32,11 +32,3 @@ export const method = [
     example: 'What if the app crashes during a move? The test suite interrupts file operations at different stages to check recovery.',
   },
 ]
-
-export const contact = {
-  intents: [
-    { id: 'project', label: 'A project', prompt: 'Hi Warrick, I’d like to build ' },
-    { id: 'contract', label: 'A role', prompt: 'Hi Warrick, we’re hiring for ' },
-    { id: 'other', label: 'Something else', prompt: '' },
-  ],
-}

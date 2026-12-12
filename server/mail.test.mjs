@@ -4,6 +4,29 @@ import { once } from 'node:events'
 import test from 'node:test'
 import nodemailer from 'nodemailer'
 
+test('an incomplete mail configuration never offers or accepts delivery', async t => {
+  const env = { ...process.env }
+  t.after(() => { process.env = env })
+  Object.assign(process.env, {
+    SMTP_HOST: 'smtp.example.invalid', SMTP_USER: 'test@example.invalid', SMTP_PASS: 'test-password',
+    RECAPTCHA_SITE_KEY: 'test-public', RECAPTCHA_SECRET_KEY: 'test-secret',
+  })
+  for (const key of ['SMTP_PASS', 'RECAPTCHA_SECRET_KEY', 'RECAPTCHA_SITE_KEY']) {
+    const original = process.env[key]
+    delete process.env[key]
+    const { server } = await import('./server.mjs?missing=' + key)
+    process.env[key] = original
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    t.after(() => server.close())
+    const base = 'http://127.0.0.1:' + server.address().port
+    const config = await (await fetch(base + '/config.js')).text()
+    assert.match(config, /"RECAPTCHA_SITE_KEY":""/)
+    assert.doesNotMatch(config, /test-secret|test-password|test-public/)
+    assert.equal((await fetch(base + '/api/contact', { method: 'POST' })).status, 503)
+  }
+})
+
 test('portfolio mail endpoints', async t => {
   Object.assign(process.env, {
     SMTP_HOST: 'smtp.example.invalid',
@@ -60,6 +83,8 @@ test('portfolio mail endpoints', async t => {
   assert.equal(messages.length, 0)
   assert.equal(await post('contact', enquiry), 204)
   assert.equal(messages[0].to, process.env.CONTACT_TO)
+  assert.equal(messages[0].subject, 'New portfolio enquiry')
+  assert.equal(messages[0].replyTo.name, enquiry.user_name)
   assert.equal(messages[0].replyTo.address, enquiry.user_email)
   assert.ok(messages[0].text.includes(enquiry.message))
 

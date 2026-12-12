@@ -16,7 +16,9 @@ npm run build
 npm start
 ```
 
-Open [localhost:3000](http://localhost:3000). Without mail settings, the contact options open a draft in the visitor’s email app and visitor reports stay off. For hot reload during design work, use `npm run dev`. This runs Webpack alone. Use `npm start` to exercise the mail endpoints.
+Open [localhost:3000](http://localhost:3000/#contact). The [contact form](docs/screens/contact.webp) is always visible. Visitors can write and send on the page or copy the address. Sending stays disabled until SMTP and reCAPTCHA are configured.
+
+Copy [.env.example](.env.example) to `.env` in the repository root and follow the [mail setup and Portainer guide](docs/deployment-guide.md). Run `npm run mail:check` to check the SMTP login without sending a message. Restart the app after editing `.env`. With `npm run dev` you get hot reload and the same contact API. Use `npm start` to test visitor reports too.
 
 The [design notes](docs/design.md) cover the research, case studies and performance trade-offs. Edit project content in `src/data/projects.ts`, profile and approach in `src/data/site.ts` and workplace copy in `src/components/work/Operations.tsx`.
 

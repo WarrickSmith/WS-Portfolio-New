@@ -1,6 +1,6 @@
 # Architecture
 
-Webpack builds a client-rendered React single page into `dist/`. The HTML restores the selected colour theme before paint, preloads Geist and loads the public configuration. All assets are self-hosted. The contact flow loads Google reCAPTCHA only after a visitor chooses a reason for writing.
+Webpack builds a client-rendered React single page into `dist/`. The HTML restores the selected colour theme before paint, preloads Geist and loads the public configuration. The contact fields render with the page. Google reCAPTCHA loads only when a visitor interacts with a configured form. Webpack development and the deployed server share the same contact and configuration routes.
 
 ## Runtime
 

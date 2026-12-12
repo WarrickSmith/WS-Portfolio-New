@@ -87,7 +87,7 @@ a, button { transition: color .2s, border-color .2s, background-color .2s, box-s
 nav { gap: clamp(28px, 3.3vw, 52px); }
 nav a, .btn { font-size: .94rem; font-weight: 520; }
 nav a { color: var(--color-text-secondary); padding-block: 12px; }
-nav a:hover, footer a:hover, .email:hover { color: var(--accent); }
+nav a:hover, footer a:hover, .email button:hover { color: var(--accent); }
 .actions { gap: 14px; flex-wrap: wrap; }
 .bar .actions { gap: 20px; flex-wrap: nowrap; }
 .bar { white-space: nowrap; }
@@ -270,11 +270,55 @@ figcaption button { border: 1px solid var(--color-border-hover); }
 :root[data-theme=light] .portrait img { mix-blend-mode: multiply; filter: invert(1); }
 .location, footer { color: var(--color-text-secondary); font-size: .95rem; }
 .location { margin-top: 24px; gap: 8px; }
-.email { width: fit-content; gap: 10px; margin-top: 28px; font-size: 1.25rem; font-weight: 520; letter-spacing: -.02em; border-bottom: 1px solid var(--accent); }
-.enquiry { padding: clamp(20px,2vw,32px); height: fit-content; border: 1px solid var(--color-border-subtle); background: var(--color-bg-card); border-radius: 18px; }
-.enquiry .actions { margin-top: 22px; gap: 10px; }
-.enquiry .btn.small { padding-inline: 14px; }
-.enquiry form { margin-top: 24px; }
+.email { gap: 10px; margin-top: 24px; font-weight: 520; letter-spacing: -.015em; }
+.email > svg, .copy-feedback { color: var(--accent); }
+.email span { user-select: all; }
+.email button { border: 1px solid var(--color-border-subtle); color: var(--color-text-secondary); }
+.copy-feedback { position: absolute; margin-top: 4px; font-size: .84rem; }
+.enquiry {
+  padding: clamp(20px,2.2vw,32px);
+  min-width: 0;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 18px;
+  background: radial-gradient(ellipse 90% 60% at 100% 0, #6a50df0f, transparent), var(--color-bg-card);
+  container-type: inline-size;
+}
+.contact-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px 16px; }
+.contact-fields > :last-child { grid-column: 1 / -1; }
+.enquiry label { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: .91rem; font-weight: 520; }
+.enquiry label span { font: .74rem var(--font-mono); color: var(--color-text-tertiary); }
+.enquiry :is(input,textarea) {
+  display: block;
+  background: var(--base);
+  border: 1px solid var(--color-border-hover);
+  border-radius: 10px;
+  width: 100%;
+  padding: 11px 14px;
+  transition: border-color .2s, box-shadow .2s;
+}
+.enquiry textarea { resize: vertical; min-height: 7em; }
+.enquiry ::placeholder { color: var(--color-text-tertiary); }
+.enquiry [aria-invalid=true] { border-color: var(--color-error); }
+.enquiry :is(input,textarea):focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px #819cff35; }
+.enquiry p { color: var(--color-text-secondary); font-size: .9rem; }
+.enquiry .form-error { color: var(--color-error); margin-top: 8px; }
+.contact-actions { display: flex; align-items: center; justify-content: space-between; margin-top: 24px; gap: 18px; flex-wrap: wrap; }
+.contact-actions > p { flex: 1 1 200px; }
+.contact-actions .btn { justify-content: center; gap: 12px; margin-left: auto; }
+.contact-actions .btn:disabled { background: linear-gradient(108deg, #435bbb, #6144b5); box-shadow: none; }
+.contact-actions .btn:hover svg { transform: none; }
+.contact-actions .btn:enabled:hover svg { transform: translate(2px,-2px); }
+.sent { display: grid; place-items: center; text-align: center; gap: 12px; padding: 38px 0; }
+.sent > svg { color: var(--color-success); }
+.sent button { margin-top: 12px; }
+@container (max-width: 510px) {
+  .contact-actions { flex-direction: column; align-items: flex-start; }
+  .contact-actions > p { flex: none; }
+  .contact-actions .btn { width: 100%; }
+}
+@container (max-width: 430px) {
+  .contact-fields { grid-template-columns: minmax(0,1fr); gap: 16px; }
+}
 footer { border-top: 1px solid var(--color-border-subtle); padding-block: 32px; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 
 @keyframes enter {
@@ -282,7 +326,7 @@ footer { border-top: 1px solid var(--color-border-subtle); padding-block: 32px; 
   to { opacity: 1; transform: translateY(0); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .hero .actions, .steps [id]:not([hidden]), .study[open], .study img, .enquiry form { animation: enter .4s var(--ease) both; }
+  .hero .actions, .steps [id]:not([hidden]), .study[open], .study img, .sent { animation: enter .4s var(--ease) both; }
 }
 @media (prefers-reduced-motion: reduce) {
   :root { scroll-behavior: auto; }

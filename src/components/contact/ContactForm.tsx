@@ -1,624 +1,189 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type FocusEvent,
-  type FormEvent,
-} from 'react'
-import ReCAPTCHA from 'react-google-recaptcha'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import type ReCAPTCHA from 'react-google-recaptcha'
 import { RECAPTCHA_SITE_KEY } from '../../config/env'
-import { cn } from '../../lib/cn'
 import Icon from '../ui/Icon'
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const SUBMISSION_TIMEOUT_MS = 45000
-const SUCCESS_RESET_DELAY_MS = 4000
+const fields = [
+  { name: 'user_name', label: 'Your name', type: 'text', autoComplete: 'name', placeholder: 'Alex Taylor', maxLength: 100 },
+  { name: 'user_email', label: 'Email address', type: 'email', autoComplete: 'email', placeholder: 'alex@example.com', maxLength: 254 },
+  { name: 'message', label: 'Message', type: 'textarea', placeholder: 'Tell me about the role or project…', maxLength: 2000 },
+] as const
+type Field = typeof fields[number]['name']
+type Values = Record<Field, string>
+const empty: Values = { user_name: '', user_email: '', message: '' }
+const unavailable = 'Sending is temporarily unavailable. You can still copy my email address.'
+const widgetStyle = () => ({
+  theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark',
+  size: window.matchMedia('(max-width: 399px)').matches ? 'compact' : 'normal',
+} as const)
 
-type ContactFieldName = 'user_name' | 'user_email' | 'message'
-type FormPhase =
-  | 'empty'
-  | 'filling'
-  | 'validating'
-  | 'submitting'
-  | 'success'
-  | 'error'
-type InteractionPhase = Extract<FormPhase, 'empty' | 'filling' | 'validating'>
-type SubmitPhase = Extract<FormPhase, 'submitting' | 'success' | 'error'>
-type MessageTone = 'info' | 'success' | 'error'
-type CaptchaStatus = 'idle' | 'verified' | 'expired' | 'error' | 'unavailable'
-
-type FormValues = Record<ContactFieldName, string>
-type FormErrors = Partial<Record<ContactFieldName, string>>
-type TouchedFields = Record<ContactFieldName, boolean>
-type FormMessage = {
-  tone: MessageTone
-  text: string
-} | null
-
-const initialValues: FormValues = {
-  user_name: '',
-  user_email: '',
-  message: '',
-}
-
-const initialTouchedFields: TouchedFields = {
-  user_name: false,
-  user_email: false,
-  message: false,
-}
-
-const fieldIds: Record<ContactFieldName, string> = {
-  user_name: 'contact-name',
-  user_email: 'contact-email',
-  message: 'contact-message',
-}
-
-const fieldLabels: Record<ContactFieldName, string> = {
-  user_name: 'Your name',
-  user_email: 'Email address',
-  message: 'Message',
-}
-
-const fieldMaxLengths: Record<ContactFieldName, number> = {
-  user_name: 100,
-  user_email: 254,
-  message: 2000,
-}
-
-const hasAnyValue = (values: FormValues): boolean =>
-  Object.values(values).some((value) => value.trim().length > 0)
-
-const hasErrors = (errors: FormErrors): boolean =>
-  Object.values(errors).some((value) => Boolean(value))
-
-const validateField = (
-  name: ContactFieldName,
-  rawValue: string
-): string | undefined => {
+function validate(name: Field, rawValue: string) {
   const value = rawValue.trim()
-
-  if (name === 'user_name') {
-    return value ? undefined : 'Please enter your name.'
+  if (name === 'user_name' && !value) return 'Please enter your name.'
+  if (name === 'user_email' && !/^[^\s@,;<>:"\\()[\]]+@[^\s@,;<>:"\\()[\]]+\.[^\s@,;<>:"\\()[\]]+$/.test(value)) {
+    return 'Please enter a valid email address.'
   }
-
-  if (name === 'user_email') {
-    if (!value) {
-      return 'Please enter your email address.'
-    }
-
-    return EMAIL_REGEX.test(value)
-      ? undefined
-      : 'Please enter a valid email address.'
-  }
-
-  return value ? undefined : 'Please add a short message.'
+  if (name === 'message' && !value) return 'Please add a short message.'
 }
 
-const validateValues = (values: FormValues): FormErrors => {
-  const nextErrors: FormErrors = {}
-
-  ;(Object.keys(values) as ContactFieldName[]).forEach((fieldName) => {
-    const error = validateField(fieldName, values[fieldName])
-
-    if (error) {
-      nextErrors[fieldName] = error
-    }
-  })
-
-  return nextErrors
+function sendError(status: number) {
+  if (status === 403) return 'Verification failed. Please tick the box again.'
+  if (status === 429) return 'Too many attempts. Please try again later.'
+  if (status === 503) return unavailable
+  return 'Your message wasn’t sent. Please verify and try again.'
 }
 
-const ContactForm = ({ prompt }: { prompt: string }) => {
-  const previousPrompt = useRef('')
-  const recaptchaRef = useRef<ReCAPTCHA>(null)
-  const successResetTimerRef = useRef<number | null>(null)
-  const submissionInFlightRef = useRef(false)
+const ContactForm = () => {
+  const [values, setValues] = useState(empty)
+  const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({})
+  const [phase, setPhase] = useState<'idle' | 'sending' | 'sent'>('idle')
+  const [error, setError] = useState('')
+  const [started, setStarted] = useState(false)
+  const [Captcha, setCaptcha] = useState<typeof ReCAPTCHA>()
+  const [widget, setWidget] = useState(widgetStyle)
+  const [token, setToken] = useState<string | null>(null)
+  const captcha = useRef<ReCAPTCHA>(null)
+  const sending = phase === 'sending'
 
-  const [values, setValues] = useState<FormValues>(initialValues)
-  const [touchedFields, setTouchedFields] = useState<TouchedFields>(
-    initialTouchedFields
-  )
-  const [errors, setErrors] = useState<FormErrors>({})
-  const [interactionPhase, setInteractionPhase] =
-    useState<InteractionPhase>('empty')
-  const [submitPhase, setSubmitPhase] = useState<SubmitPhase | null>(null)
-  const [formMessage, setFormMessage] = useState<FormMessage>(null)
-  const [captchaToken, setCaptchaToken] = useState<string | null>(null)
-  const [captchaStatus, setCaptchaStatus] = useState<CaptchaStatus>(
-    RECAPTCHA_SITE_KEY ? 'idle' : 'unavailable'
-  )
-
+  // Keep Google's script off the landing page until someone uses the form.
   useEffect(() => {
-    const previous = previousPrompt.current
-    previousPrompt.current = prompt
-    setValues(current => {
-      if (current.message && current.message.trim() !== previous.trim()) return current
-      return { ...current, message: prompt }
-    })
-  }, [prompt])
-
-  useEffect(() => {
+    if (!started || !RECAPTCHA_SITE_KEY) return
+    // The checkbox iframe only reads size and theme on mount.
+    const adjustWidget = () => {
+      setWidget(widgetStyle())
+      setToken(null)
+    }
+    adjustWidget()
+    const narrow = window.matchMedia('(max-width: 399px)')
+    const observer = new MutationObserver(adjustWidget)
+    narrow.addEventListener('change', adjustWidget)
+    observer.observe(document.documentElement, { attributeFilter: ['data-theme'] })
+    import('react-google-recaptcha')
+      .then(module => setCaptcha(() => module.default))
+      .catch(() => setError(unavailable))
     return () => {
-      if (successResetTimerRef.current !== null) {
-        window.clearTimeout(successResetTimerRef.current)
-      }
+      observer.disconnect()
+      narrow.removeEventListener('change', adjustWidget)
     }
-  }, [])
+  }, [started])
 
-  const phase: FormPhase = submitPhase ?? interactionPhase
-  const inputsLocked = phase === 'submitting' || phase === 'success'
-  const submitDisabled
-    = inputsLocked || !captchaToken || captchaStatus === 'error'
-      || captchaStatus === 'unavailable'
-
-  const resetCaptcha = () => {
-    recaptchaRef.current?.reset()
-    setCaptchaToken(null)
-    setCaptchaStatus(RECAPTCHA_SITE_KEY ? 'idle' : 'unavailable')
+  const verificationFailed = () => {
+    setToken(null)
+    setError('Verification couldn’t load. Check your connection or copy my email address.')
   }
 
-  const clearSubmissionFeedback = () => {
-    if (submitPhase !== null) {
-      setSubmitPhase(null)
-    }
-
-    if (formMessage?.tone !== 'info') {
-      setFormMessage(null)
-    }
-  }
-
-  const handleFieldChange = (
-    event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
-  ) => {
-    const fieldName = event.target.name as ContactFieldName
-    const nextValues = {
-      ...values,
-      [fieldName]: event.target.value,
-    }
-
-    setValues(nextValues)
-    clearSubmissionFeedback()
-
-    // Resolve a previous error as the user types. Removing its message only on
-    // blur could move the submit button between pointer-down and pointer-up.
-    if (touchedFields[fieldName]) {
-      const error = validateField(fieldName, nextValues[fieldName])
-      setErrors(current => ({ ...current, [fieldName]: error }))
-    }
-    if (hasErrors(errors)) {
-      setInteractionPhase('validating')
-      return
-    }
-
-    setInteractionPhase(hasAnyValue(nextValues) ? 'filling' : 'empty')
-  }
-
-  const handleFieldBlur = (
-    event: FocusEvent<HTMLInputElement | HTMLTextAreaElement>
-  ) => {
-    const fieldName = event.target.name as ContactFieldName
-    const trimmedValue = event.target.value.trim()
-    const nextValues = {
-      ...values,
-      [fieldName]: trimmedValue,
-    }
-    const nextTouchedFields = {
-      ...touchedFields,
-      [fieldName]: true,
-    }
-    const nextErrors = {
-      ...errors,
-    }
-    const nextError = validateField(fieldName, trimmedValue)
-
-    if (nextError) {
-      nextErrors[fieldName] = nextError
-    } else {
-      delete nextErrors[fieldName]
-    }
-
-    setValues(nextValues)
-    setTouchedFields(nextTouchedFields)
-    setErrors(nextErrors)
-
-    if (hasErrors(nextErrors)) {
-      setInteractionPhase('validating')
-      return
-    }
-
-    setInteractionPhase(hasAnyValue(nextValues) ? 'filling' : 'empty')
-  }
-
-  const handleCaptchaChange = (token: string | null) => {
-    if (!token) {
-      setCaptchaToken(null)
-
-      if (captchaStatus === 'verified') {
-        setCaptchaStatus('idle')
-      }
-
-      return
-    }
-
-    setCaptchaToken(token)
-    setCaptchaStatus('verified')
-
-    if (submitPhase === 'error') {
-      setSubmitPhase(null)
-    }
-
-    if (formMessage && formMessage.tone !== 'success') {
-      setFormMessage(null)
-    }
-  }
-
-  const handleCaptchaExpired = () => {
-    if (submitPhase === 'submitting') {
-      return
-    }
-
-    setCaptchaToken(null)
-    setCaptchaStatus('expired')
-    setInteractionPhase(
-      hasErrors(errors) ? 'validating' : hasAnyValue(values) ? 'filling' : 'empty'
-    )
-    setFormMessage({
-      tone: 'info',
-      text: 'Verification expired. Please complete the challenge again.',
-    })
-  }
-
-  const handleCaptchaErrored = () => {
-    setCaptchaToken(null)
-    setCaptchaStatus('error')
-    setSubmitPhase((currentPhase) =>
-      currentPhase === 'submitting' ? 'error' : currentPhase
-    )
-    setFormMessage({
-      tone: 'error',
-      text:
-        'Verification is temporarily unavailable. Please refresh and try again in a moment.',
-    })
-  }
-
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (!token || phase !== 'idle') return
 
-    if (submissionInFlightRef.current) {
+    const invalid = fields.find(({ name }) => validate(name, values[name]))
+    if (invalid) {
+      setTouched({ user_name: true, user_email: true, message: true })
+      document.getElementById('contact-' + invalid.name)?.focus()
       return
     }
 
-    if (successResetTimerRef.current !== null) {
-      window.clearTimeout(successResetTimerRef.current)
-      successResetTimerRef.current = null
-    }
-
-    const nextTouchedFields: TouchedFields = {
-      user_name: true,
-      user_email: true,
-      message: true,
-    }
-    const nextErrors = validateValues(values)
-
-    setTouchedFields(nextTouchedFields)
-    setErrors(nextErrors)
-
-    if (hasErrors(nextErrors)) {
-      setSubmitPhase(null)
-      setInteractionPhase('validating')
-      setFormMessage(null)
-      return
-    }
-
-    if (captchaStatus === 'unavailable' || captchaStatus === 'error') {
-      setSubmitPhase('error')
-      setFormMessage({
-        tone: 'error',
-        text:
-          'Verification is temporarily unavailable. Please refresh and try again in a moment.',
-      })
-      return
-    }
-
-    if (!captchaToken) {
-      setSubmitPhase(null)
-      setInteractionPhase('validating')
-      setFormMessage({
-        tone: 'info',
-        text:
-          captchaStatus === 'expired'
-            ? 'Verification expired. Please complete the challenge again.'
-            : 'Please complete the verification challenge before sending your message.',
-      })
-      return
-    }
-
-    submissionInFlightRef.current = true
-
+    setPhase('sending')
+    setError('')
     try {
-      setSubmitPhase('submitting')
-      setFormMessage({
-        tone: 'info',
-        text: 'Sending your message...',
-      })
-
       const response = await fetch('/api/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(SUBMISSION_TIMEOUT_MS),
-        body: JSON.stringify({ ...values, captchaToken }),
+        signal: AbortSignal.timeout(45000),
+        body: JSON.stringify({ ...values, user_email: values.user_email.trim(), captchaToken: token }),
       })
-      if (response.status !== 204) {
-        setSubmitPhase('error')
-        setFormMessage({
-          tone: 'error',
-          text: response.status === 429
-            ? 'Too many requests. Please try later or contact me by email.'
-            : response.status === 403
-              ? 'Verification failed. Complete the challenge again.'
-              : 'Message sending failed. Please try again or contact me by email.',
-        })
-        resetCaptcha()
+      if (response.status === 204) {
+        setValues(empty)
+        setTouched({})
+        setStarted(false)
+        setPhase('sent')
         return
       }
-
-      setSubmitPhase('success')
-      setFormMessage({
-        tone: 'success',
-        text: 'Message sent. Thanks for reaching out.',
-      })
-      resetCaptcha()
-
-      successResetTimerRef.current = window.setTimeout(() => {
-        setValues(initialValues)
-        setTouchedFields(initialTouchedFields)
-        setErrors({})
-        setInteractionPhase('empty')
-        setSubmitPhase(null)
-        setFormMessage(null)
-        successResetTimerRef.current = null
-      }, SUCCESS_RESET_DELAY_MS)
+      setError(sendError(response.status))
     } catch {
-      setSubmitPhase('error')
-      setFormMessage({
-        tone: 'error',
-        text:
-          'Message sending failed. Please try again in a moment or reach out directly by email.',
-      })
-      resetCaptcha()
+      setError('I couldn’t confirm delivery. Check your connection and try again.')
     } finally {
-      submissionInFlightRef.current = false
+      captcha.current?.reset()
+      setToken(null)
     }
+    setPhase('idle')
   }
 
-  const captchaMessage
-    = captchaStatus === 'error' || captchaStatus === 'unavailable'
-      ? 'Verification is temporarily unavailable. Please refresh and try again in a moment.'
-      : captchaStatus === 'expired'
-        ? 'Verification expired. Please complete the challenge again.'
-        : captchaToken
-          ? 'Verification complete. Your message is ready to send.'
-          : 'Complete the verification challenge to enable sending.'
-
-  const submitButtonLabel = (() => {
-    if (phase === 'submitting') {
-      return 'Sending...'
-    }
-
-    if (phase === 'success') {
-      return 'Message sent'
-    }
-
-    return 'Send message'
-  })()
-
-  const messageError = errors.message
-  const showMessageError = Boolean(messageError && touchedFields.message)
-
   return (
-    <form
-      onSubmit={handleSubmit}
-      noValidate
-      data-form-state={phase}
-      className="flex flex-col gap-6"
-    >
-      <div
-        role="status"
-        aria-live="polite"
-        aria-atomic="true"
-        className={cn(
-          'min-h-6 rounded-sm border px-4 py-3 text-body-sm',
-          formMessage
-            ? 'border-border-subtle bg-bg-card-hover'
-            : 'hidden',
-          formMessage?.tone === 'success' && 'border-success/40 bg-success/10 text-success',
-          formMessage?.tone === 'error' && 'border-error/40 bg-error/10 text-error',
-          (!formMessage || formMessage.tone === 'info') && 'text-text-secondary'
-        )}
-      >
-        {formMessage?.text ?? ''}
-      </div>
-
-      <div className="grid gap-4">
-        {(
-          [
-            {
-              name: 'user_name',
-              type: 'text',
-              icon: 'user',
-              autoComplete: 'name',
-            },
-            {
-              name: 'user_email',
-              type: 'email',
-              icon: 'mail',
-              autoComplete: 'email',
-            },
-          ] as const
-        ).map((field) => {
-          const fieldError = errors[field.name]
-          const fieldId = fieldIds[field.name]
-          const showFieldError = Boolean(fieldError && touchedFields[field.name])
-
-          return (
-            <div key={field.name} className="space-y-2">
-              <label
-                htmlFor={fieldId}
-                className="text-body-sm font-semibold text-text-primary"
-              >
-                {fieldLabels[field.name]}
-              </label>
-              <div
-                className={cn(
-                  'flex min-h-11 items-start gap-3 rounded-radius-md border bg-bg-card px-4 py-3 transition-[border-color,box-shadow] duration-150 motion-reduce:transition-none',
-                  showFieldError
-                    ? 'border-error/60 bg-error/5'
-                    : 'border-border-subtle focus-within:border-border-accent focus-within:shadow-focus-ring'
-                )}
-              >
-                <span aria-hidden="true" className="pt-1 text-text-secondary">
-                  <Icon name={field.icon} size={16} />
-                </span>
-                <input
-                  id={fieldId}
-                  type={field.type}
-                  name={field.name}
-                  value={values[field.name]}
-                  maxLength={fieldMaxLengths[field.name]}
-                  autoComplete={field.autoComplete}
-                  onChange={handleFieldChange}
-                  onBlur={handleFieldBlur}
-                  disabled={inputsLocked}
-                  aria-invalid={showFieldError}
-                  aria-describedby={
-                    showFieldError ? `${fieldId}-error` : undefined
-                  }
-                  className="w-full border-0 bg-transparent text-body text-text-primary outline-none placeholder:text-text-tertiary disabled:cursor-not-allowed disabled:opacity-70"
-                  placeholder={
-                    field.name === 'user_name'
-                      ? 'Jane Doe'
-                      : 'jane@example.com'
-                  }
-                />
-              </div>
-              {showFieldError && (
-                <span
-                  id={`${fieldId}-error`}
-                  aria-live="polite"
-                  aria-atomic="true"
-                  className="block text-body-sm text-[color:var(--color-error)]"
-                >
-                  {fieldError}
-                </span>
-              )}
-            </div>
-          )
-        })}
-
-        <div className="space-y-2">
-          <label
-            htmlFor={fieldIds.message}
-            className="text-body-sm font-semibold text-text-primary"
-          >
-            {fieldLabels.message}
-          </label>
-          <div
-            className={cn(
-              'flex min-h-11 items-start gap-3 rounded-radius-md border bg-bg-card px-4 py-3 transition-[border-color,box-shadow] duration-150 motion-reduce:transition-none',
-              showMessageError
-                ? 'border-error/60 bg-error/5'
-                : 'border-border-subtle focus-within:border-border-accent focus-within:shadow-focus-ring'
-            )}
-          >
-            <span aria-hidden="true" className="pt-1 text-text-secondary">
-              <Icon name="message" size={16} />
-            </span>
-            <textarea
-              id={fieldIds.message}
-              name="message"
-              value={values.message}
-              maxLength={fieldMaxLengths.message}
-              rows={5}
-              onChange={handleFieldChange}
-              onBlur={handleFieldBlur}
-              disabled={inputsLocked}
-              aria-invalid={showMessageError}
-              aria-describedby={
-                showMessageError ? `${fieldIds.message}-error` : undefined
-              }
-              className="w-full resize-y border-0 bg-transparent text-body text-text-primary outline-none placeholder:text-text-tertiary disabled:cursor-not-allowed disabled:opacity-70"
-              placeholder="A short note about the role, product, or project."
-            />
-          </div>
-          {showMessageError && (
-            <span
-              id={`${fieldIds.message}-error`}
-              aria-live="polite"
-              aria-atomic="true"
-              className="block text-body-sm text-[color:var(--color-error)]"
-            >
-              {messageError}
-            </span>
-          )}
+    <form className="enquiry" aria-label="Send a message" onFocus={() => phase === 'idle' && setStarted(true)}
+      onSubmit={submit} noValidate>
+      {phase === 'sent' ? (
+        <div className="sent">
+          <Icon name="check" size={30} />
+          <h3 role="status">Message sent</h3>
+          <p>Thanks for reaching out. I’ll reply by email.</p>
+          <button className="btn small" type="button" onClick={() => setPhase('idle')}>Write another message</button>
         </div>
-      </div>
-
-      <div className="space-y-3">
-        {RECAPTCHA_SITE_KEY ? (
-          <div>
-            <ReCAPTCHA
-              ref={recaptchaRef}
-              sitekey={RECAPTCHA_SITE_KEY}
-              theme={document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'}
-              size={window.innerWidth < 410 ? 'compact' : 'normal'}
-              onChange={handleCaptchaChange}
-              onExpired={handleCaptchaExpired}
-              onErrored={handleCaptchaErrored}
-            />
+      ) : (
+        <>
+          <div className="contact-fields">
+            {fields.map(field => {
+              const { name, label, type, maxLength, placeholder } = field
+              const problem = touched[name] && validate(name, values[name])
+              const id = 'contact-' + name
+              const props = {
+                id, name, maxLength, placeholder, required: true, disabled: sending,
+                value: values[name],
+                'aria-invalid': Boolean(problem),
+                'aria-describedby': problem ? id + '-error' : undefined,
+                onBlur: () => setTouched(current => ({ ...current, [name]: true })),
+                onChange: (event: FormEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+                  setStarted(true)
+                  setValues({ ...values, [name]: event.currentTarget.value })
+                },
+              }
+              return (
+                <div key={name}>
+                  <label htmlFor={id}>
+                    {label}
+                    {type === 'textarea' && <span>{values.message.length} / {maxLength}</span>}
+                  </label>
+                  {field.type === 'textarea'
+                    ? <textarea {...props} rows={4} />
+                    : <input {...props} type={field.type} autoComplete={field.autoComplete} />}
+                  {problem && <p className="form-error" id={id + '-error'} role="alert">{problem}</p>}
+                </div>
+              )
+            })}
           </div>
-        ) : (
-          <div className="rounded-radius-md border border-error/40 bg-error/10 px-4 py-3 text-body-sm text-error">
-            Verification is temporarily unavailable. Please refresh and try
-            again in a moment.
+          <div className="contact-actions">
+            {!RECAPTCHA_SITE_KEY ? (
+              <p id="sending-unavailable">{unavailable}</p>
+            ) : !started ? (
+              <p>I’ll reply by email.</p>
+            ) : Captcha ? (
+              <Captcha
+                key={widget.theme + widget.size}
+                ref={captcha}
+                sitekey={RECAPTCHA_SITE_KEY}
+                {...widget}
+                asyncScriptOnLoad={() => {
+                  if (captcha.current?.getWidgetId() == null) verificationFailed()
+                }}
+                onChange={value => {
+                  setToken(value)
+                  if (value) setError('')
+                }}
+                onExpired={() => {
+                  setToken(null)
+                  if (!sending) setError('Verification expired. Please tick the box again.')
+                }}
+                onErrored={verificationFailed}
+              />
+            ) : <p role="status">{error ? '' : 'Loading verification…'}</p>}
+            <button type="submit" className="btn primary" disabled={!token || sending}
+              aria-describedby={!RECAPTCHA_SITE_KEY ? 'sending-unavailable' : undefined} aria-busy={sending}>
+              {sending ? 'Sending…' : 'Send message'} <Icon name="send" size={19} />
+            </button>
           </div>
-        )}
-
-        <p
-          role="status"
-          aria-live="polite"
-          aria-atomic="true"
-          className={cn(
-            'text-body-sm',
-            captchaStatus === 'verified'
-              ? 'text-[color:var(--color-success)]'
-              : captchaStatus === 'error' || captchaStatus === 'unavailable'
-                ? 'text-[color:var(--color-error)]'
-                : 'text-text-secondary'
-          )}
-        >
-          {captchaMessage}
-        </p>
-      </div>
-
-      <button
-        type="submit"
-        disabled={submitDisabled}
-        aria-busy={phase === 'submitting'}
-        className={cn(
-          'inline-flex min-h-12 items-center justify-center rounded-full border px-4 py-4 text-body-sm font-semibold transition-[border-color,background-color,color,box-shadow,opacity] duration-150 focus-visible:outline-none focus-visible:shadow-focus-ring motion-reduce:transition-none',
-          phase === 'success'
-            ? 'border-success bg-success/10 text-success'
-            : phase === 'error'
-              ? 'border-error bg-error/10 text-error'
-              : phase === 'submitting'
-                ? 'border-info bg-info/10 text-info'
-                : 'border-border-accent bg-accent-primary text-text-inverse hover:brightness-110',
-          submitDisabled && phase !== 'success' && 'cursor-not-allowed opacity-60'
-        )}
-      >
-        {submitButtonLabel}
-      </button>
+          {error && <p className="form-error" role="alert">{error}</p>}
+        </>
+      )}
     </form>
   )
 }

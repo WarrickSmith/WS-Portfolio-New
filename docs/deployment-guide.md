@@ -9,9 +9,19 @@ docker build -t portfolio-review .
 docker run --rm --env-file .env -p 127.0.0.1:3000:3000 portfolio-review
 ```
 
+## Test in development
+
+1. Install the root and server packages with `npm ci` and `npm ci --prefix server` on Node 24.2 or newer. Copy [`.env.example`](../.env.example) to `.env` alongside `package.json`. If you already have an old `.env`, update it in place. You can remove the `EMAILJS_*` entries.
+2. Fill in `SMTP_HOST` with the outgoing server name from the mailbox provider and `SMTP_PASS` with its SMTP password or app password. Use the provider’s port and TLS mode. The template uses `warrick@baybox.co.nz` as the login and sender. Set `CONTACT_TO` and `NOTIFY_TO` to the preferred receiving alias in the private environment. The visitor’s address is used only for Reply-To and the message body.
+3. Use a matching [Google reCAPTCHA v2 checkbox](https://www.google.com/recaptcha/admin) site key and secret. Allow `localhost` for the local test. The old public site key alone is insufficient because the Node server now verifies submissions itself.
+4. Run `npm run mail:check`. A successful check confirms the SMTP connection, encryption and login. It checks only the presence of the reCAPTCHA keys. It sends no mail. For an authentication error, check the login, app password and whether your provider permits password-based SMTP.
+5. Run `npm run dev` and open [the form](http://localhost:3000/#contact). Focus a field to load verification. Complete the form and confirm that the message arrives in `CONTACT_TO`. Restart after editing `.env`. To test visitor reports, stop the development server, set `ENABLE_VISITOR_TRACKING=true`, then run `npm run build` and `npm start`.
+
 ## Portainer settings
 
-Use the [environment template](../.env.example) as a checklist. Import settings into the stack’s environment and recreate the container when changing them. Do not commit filled-in environment files. The server generates a non-cacheable `/config.js` response with the public site key and two boolean flags. The Docker build needs no secrets.
+In **Stacks → portfolio stack → Editor → Environment variables**, use the same names as the [environment template](../.env.example). Paste the values into the individual fields or use **Load variables from .env file**. Keep secrets out of Git and the Compose editor. Use keys registered for `ws.wsapz.com` in production and set `ENABLE_VISITOR_TRACKING=true` to receive visitor emails. Keep `DEBUG_VISITOR_TRACKING=false`.
+
+After the reviewed image is available, update the stack to recreate the container with the new settings. From its console, `node server/server.mjs --check-mail` runs the same login check. A container restart alone keeps its old environment. The browser receives only the public site key and two boolean flags from `/config.js`.
 
 | Setting | Purpose |
 | --- | --- |
@@ -30,7 +40,7 @@ Keep SMTP and Google’s verification endpoint reachable from the container. Res
 ## Smoke checks
 
 1. Confirm `GET /healthz` returns `ok`. Check the startup log for configured SMTP, contact and visitor flags. These report configuration presence. They do not validate credentials.
-2. Select a contact reason, complete reCAPTCHA and send a test to a mailbox you control. Confirm Reply addresses the visitor. The server fixes the sender, subject and recipient. It limits contact attempts to ten per IP per hour independently of visitor limits.
-3. For `POST /api/contact`, expect 204 after SMTP accepts the message. Check 400 for invalid fields, 403 for invalid verification, 429 for throttling, 503 for verification unavailability and 502 for SMTP failure. With incomplete credentials the UI offers email drafts and the endpoint returns 404.
+2. Fill in the name, email and message fields, complete reCAPTCHA and send a test to a mailbox you control. Confirm Reply addresses the visitor. The server fixes the sender, subject and recipient. It limits contact attempts to ten per IP per hour independently of visitor limits.
+3. For `POST /api/contact`, expect 204 after SMTP accepts the message. Check 400 for invalid fields, 403 for invalid verification, 429 for throttling, 503 for missing settings or unavailable verification and 502 for SMTP failure. Without the required settings the form remains visible, explains the outage and disables submission.
 4. From a separate browser with reports enabled, open a project and leave the tab. Check the report and revisit within 24 hours to check suppression. Use `?owner=on` on your regular browser.
 5. After approval and merge, pull the published image in Portainer and redeploy with the updated variables. Retain the previous image and its settings for rollback.
