@@ -61,23 +61,23 @@ export const startEngagement = () => {
   started = true
   state.visibleSince = isHidden() ? null : performance.now()
 
-  const observer = new IntersectionObserver(
-    (entries) => {
-      entries.forEach((entry) => {
-        if (!entry.isIntersecting) return
+  // The project grid and sections are static. Case study opens use trackEvent directly.
+  // Use pixels because IntersectionObserver percentage margins can depend on viewport width.
+  let observer: IntersectionObserver | undefined
+  const observeSections = () => {
+    observer?.disconnect()
+    const inset = Math.round(window.innerHeight * 0.4)
+    observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
         const name = entry.target.getAttribute('data-track-section')
-        if (name) addUnique(state.sections, name)
-      })
-    },
-    // A section counts once it crosses the middle band of the viewport; works for very tall sections too.
-    { rootMargin: '-45% 0px -45% 0px', threshold: 0 }
-  )
-  const observeAll = () =>
-    document.querySelectorAll('[data-track-section]').forEach((el) => observer.observe(el))
-  observeAll()
-  // Sections that mount later (for example a case study) are picked up here.
-  new MutationObserver(observeAll).observe(document.body, { childList: true, subtree: true })
-
+        if (entry.isIntersecting && name) addUnique(state.sections, name)
+      }
+    }, { rootMargin: `-${inset}px 0px` })
+    document.querySelectorAll('[data-track-section]').forEach(el => observer?.observe(el))
+  }
+  observeSections()
+  onScroll()
+  window.addEventListener('resize', observeSections)
   window.addEventListener('scroll', onScroll, { passive: true })
   document.addEventListener('visibilitychange', onVisibility)
   document.addEventListener('click', onClick, { capture: true })

@@ -6,19 +6,13 @@ import {
   type FocusEvent,
   type FormEvent,
 } from 'react'
-import emailjs from '@emailjs/browser'
 import ReCAPTCHA from 'react-google-recaptcha'
-import {
-  EMAILJS_CONTACT_TEMPLATE_ID,
-  EMAILJS_PUBLIC_KEY,
-  EMAILJS_SERVICE_ID,
-  RECAPTCHA_SITE_KEY,
-} from '../../config/env'
+import { RECAPTCHA_SITE_KEY } from '../../config/env'
 import { cn } from '../../lib/cn'
 import Icon from '../ui/Icon'
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const SUBMISSION_TIMEOUT_MS = 15000
+const SUBMISSION_TIMEOUT_MS = 45000
 const SUCCESS_RESET_DELAY_MS = 4000
 
 type ContactFieldName = 'user_name' | 'user_email' | 'message'
@@ -115,13 +109,8 @@ const validateValues = (values: FormValues): FormErrors => {
   return nextErrors
 }
 
-type ContactFormProps = {
-  /** Text to place in the message field; `key` changes each time a new prefill is requested. */
-  prefill?: { key: number; text: string }
-}
-
-const ContactForm = ({ prefill }: ContactFormProps) => {
-  const formRef = useRef<HTMLFormElement>(null)
+const ContactForm = ({ prompt }: { prompt: string }) => {
+  const previousPrompt = useRef('')
   const recaptchaRef = useRef<ReCAPTCHA>(null)
   const successResetTimerRef = useRef<number | null>(null)
   const submissionInFlightRef = useRef(false)
@@ -141,10 +130,13 @@ const ContactForm = ({ prefill }: ContactFormProps) => {
   )
 
   useEffect(() => {
-    if (!prefill) return
-    setValues((current) => ({ ...current, message: prefill.text }))
-    setInteractionPhase(prefill.text ? 'filling' : 'empty')
-  }, [prefill])
+    const previous = previousPrompt.current
+    previousPrompt.current = prompt
+    setValues(current => {
+      if (current.message && current.message.trim() !== previous.trim()) return current
+      return { ...current, message: prompt }
+    })
+  }, [prompt])
 
   useEffect(() => {
     return () => {
@@ -188,6 +180,12 @@ const ContactForm = ({ prefill }: ContactFormProps) => {
     setValues(nextValues)
     clearSubmissionFeedback()
 
+    // Resolve a previous error as the user types. Removing its message only on
+    // blur could move the submit button between pointer-down and pointer-up.
+    if (touchedFields[fieldName]) {
+      const error = validateField(fieldName, nextValues[fieldName])
+      setErrors(current => ({ ...current, [fieldName]: error }))
+    }
     if (hasErrors(errors)) {
       setInteractionPhase('validating')
       return
@@ -336,23 +334,6 @@ const ContactForm = ({ prefill }: ContactFormProps) => {
       return
     }
 
-    if (
-      !formRef.current
-      || !EMAILJS_SERVICE_ID
-      || !EMAILJS_CONTACT_TEMPLATE_ID
-      || !EMAILJS_PUBLIC_KEY
-    ) {
-      setSubmitPhase('error')
-      setFormMessage({
-        tone: 'error',
-        text:
-          'Message sending is temporarily unavailable. Please try again shortly or reach out directly by email.',
-      })
-      resetCaptcha()
-      return
-    }
-
-    let timeoutId: number | null = null
     submissionInFlightRef.current = true
 
     try {
@@ -362,21 +343,25 @@ const ContactForm = ({ prefill }: ContactFormProps) => {
         text: 'Sending your message...',
       })
 
-      await Promise.race<void>([
-        emailjs
-          .sendForm(
-            EMAILJS_SERVICE_ID,
-            EMAILJS_CONTACT_TEMPLATE_ID,
-            formRef.current,
-            EMAILJS_PUBLIC_KEY
-          )
-          .then(() => undefined),
-        new Promise<void>((_, reject) => {
-          timeoutId = window.setTimeout(() => {
-            reject(new Error('Submission timed out'))
-          }, SUBMISSION_TIMEOUT_MS)
-        }),
-      ])
+      const response = await fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(SUBMISSION_TIMEOUT_MS),
+        body: JSON.stringify({ ...values, captchaToken }),
+      })
+      if (response.status !== 204) {
+        setSubmitPhase('error')
+        setFormMessage({
+          tone: 'error',
+          text: response.status === 429
+            ? 'Too many requests. Please try later or contact me by email.'
+            : response.status === 403
+              ? 'Verification failed. Complete the challenge again.'
+              : 'Message sending failed. Please try again or contact me by email.',
+        })
+        resetCaptcha()
+        return
+      }
 
       setSubmitPhase('success')
       setFormMessage({
@@ -403,10 +388,6 @@ const ContactForm = ({ prefill }: ContactFormProps) => {
       })
       resetCaptcha()
     } finally {
-      if (timeoutId !== null) {
-        window.clearTimeout(timeoutId)
-      }
-
       submissionInFlightRef.current = false
     }
   }
@@ -437,7 +418,6 @@ const ContactForm = ({ prefill }: ContactFormProps) => {
 
   return (
     <form
-      ref={formRef}
       onSubmit={handleSubmit}
       noValidate
       data-form-state={phase}
@@ -451,7 +431,7 @@ const ContactForm = ({ prefill }: ContactFormProps) => {
           'min-h-6 rounded-sm border px-4 py-3 text-body-sm',
           formMessage
             ? 'border-border-subtle bg-bg-card-hover'
-            : 'border-transparent px-0 py-0',
+            : 'hidden',
           formMessage?.tone === 'success' && 'border-success/40 bg-success/10 text-success',
           formMessage?.tone === 'error' && 'border-error/40 bg-error/10 text-error',
           (!formMessage || formMessage.tone === 'info') && 'text-text-secondary'
@@ -590,7 +570,8 @@ const ContactForm = ({ prefill }: ContactFormProps) => {
             <ReCAPTCHA
               ref={recaptchaRef}
               sitekey={RECAPTCHA_SITE_KEY}
-              theme="dark"
+              theme={document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'}
+              size={window.innerWidth < 410 ? 'compact' : 'normal'}
               onChange={handleCaptchaChange}
               onExpired={handleCaptchaExpired}
               onErrored={handleCaptchaErrored}

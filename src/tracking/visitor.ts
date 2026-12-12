@@ -1,29 +1,7 @@
-/**
- * Unique-visitor notifications via EmailJS.
- *
- * - One email per browser per day: "New visitor" on the first visit, "Returning visitor"
- *   (with visit count and first-seen date) when someone comes back on a later day.
- * - The email is sent when the visitor leaves (tab hidden / page closed) or after
- *   60 seconds on the page, whichever comes first, so it can say what they looked at.
- * - Your own browser can opt out once with ?owner=on (undo with ?owner=off).
- * - Headless browsers and known crawlers are ignored.
- *
- * Delivery: when the container has SMTP configured, docker-entrypoint.sh sets VISITOR_API and the
- * report goes to the site's own /api/visit endpoint (server/server.mjs), which looks up the location
- * and emails it: no EmailJS monthly cap, and same-origin requests are rarely blocked. Otherwise it is
- * sent through EmailJS as before; every template parameter the previous version sent is still sent.
- * Parameters are listed in docs/visitor-notifications.md.
- */
-import {
-  DEBUG_VISITOR_TRACKING as DEBUG,
-  EMAILJS_PUBLIC_KEY,
-  EMAILJS_SERVICE_ID,
-  EMAILJS_TEMPLATE_ID,
-  ENABLE_VISITOR_TRACKING,
-  VISITOR_API,
-} from '../config/env'
-import { getGeolocation } from '../services/ipGeolocationService'
-import type { UTMParams, VisitorGeolocation, VisitorIdentity } from '../types/visitor.types'
+// One report per browser per 24 hours, on exit or after 60 visible seconds.
+// The server looks up location and sends the email. See docs/visitor-notifications.md.
+import { DEBUG_VISITOR_TRACKING as DEBUG, ENABLE_VISITOR_TRACKING } from '../config/env'
+import type { UTMParams, VisitorIdentity } from '../types/visitor.types'
 import { engagementSummary, startEngagement, visibleSeconds } from './engagement'
 
 const IDENTITY_KEY = 'ws.visitor'
@@ -32,19 +10,6 @@ const LEGACY_KEY = 'visitor_notification_sent'
 const SESSION_GAP_MS = 30 * 60 * 1000
 const NOTIFY_INTERVAL_MS = 24 * 60 * 60 * 1000
 const SEND_AFTER_VISIBLE_S = 60
-const EMAILJS_ENDPOINT = 'https://api.emailjs.com/api/v1.0/email/send'
-const UNKNOWN_GEO: VisitorGeolocation = {
-  ip: 'unknown',
-  city: 'Unknown',
-  region: 'Unknown',
-  country: 'Unknown',
-  countryName: 'Unknown',
-  latitude: 0,
-  longitude: 0,
-  timezone: 'Unknown',
-  isp: 'Unknown',
-  source: 'none',
-}
 const BOT_PATTERN = /bot|crawl|spider|slurp|headless|lighthouse|pagespeed|preview|facebookexternalhit|embedly|whatsapp|telegram|discord|monitor|uptime/i
 
 const log = (...args: unknown[]) => {
@@ -80,13 +45,15 @@ const randomId = () =>
     ? crypto.randomUUID()
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 
+export const disableReports = () => storage.set(OWNER_KEY, '1')
+
 /** Reads ?owner=on / ?owner=off, then strips it from the address bar. */
 const applyOwnerFlag = () => {
   const url = new URL(window.location.href)
   const flag = url.searchParams.get('owner')
   if (flag === null) return
   if (flag === 'off') storage.remove(OWNER_KEY)
-  else storage.set(OWNER_KEY, '1')
+  else disableReports()
   url.searchParams.delete('owner')
   window.history.replaceState(null, '', url.toString())
   console.info(`Visitor notifications ${flag === 'off' ? 're-enabled' : 'disabled'} for this browser.`)
@@ -97,26 +64,30 @@ const isAutomated = () =>
   BOT_PATTERN.test(navigator.userAgent) ||
   (document as Document & { prerendering?: boolean }).prerendering === true
 
-/** Loads or creates this browser's identity and counts a new visit after a 30-minute gap. */
-const touchIdentity = (): { identity: VisitorIdentity; isNew: boolean } => {
-  const now = new Date()
-  let identity: VisitorIdentity | null = null
+const readIdentity = (): VisitorIdentity | null => {
   try {
-    identity = JSON.parse(storage.get(IDENTITY_KEY) ?? 'null')
+    const value = JSON.parse(storage.get(IDENTITY_KEY) ?? 'null')
+    return typeof value?.id === 'string' && Number.isInteger(value.visits) ? value : null
   } catch {
-    identity = null
+    return null
   }
+}
+
+/** Counts a new visit after a 30-minute gap. */
+const touchIdentity = (): VisitorIdentity => {
+  const now = new Date()
+  let identity = readIdentity()
 
   if (!identity?.id) {
     identity = { id: randomId(), firstSeen: now.toISOString(), lastSeen: now.toISOString(), visits: 1, lastNotified: null }
     storage.set(IDENTITY_KEY, JSON.stringify(identity))
-    return { identity, isNew: true }
+    return identity
   }
 
   if (now.getTime() - new Date(identity.lastSeen).getTime() > SESSION_GAP_MS) identity.visits += 1
   identity.lastSeen = now.toISOString()
   storage.set(IDENTITY_KEY, JSON.stringify(identity))
-  return { identity, isNew: false }
+  return identity
 }
 
 const parseBrowser = (ua: string) => {
@@ -172,40 +143,21 @@ const utmParams = (): UTMParams => {
   }
 }
 
-const ordinal = (n: number) => {
-  const s = ['th', 'st', 'nd', 'rd']
-  const v = n % 100
-  return `${n}${s[(v - 20) % 10] ?? s[v] ?? s[0]}`
-}
-
 const nzDate = (iso: string) =>
   new Date(iso).toLocaleString('en-NZ', { timeZone: 'Pacific/Auckland', dateStyle: 'medium', timeStyle: 'short' })
 
 const buildParams = (
   identity: VisitorIdentity,
-  isNew: boolean,
-  geo: VisitorGeolocation,
   landing: { referrer: string; pageUrl: string; utm: UTMParams },
   trigger: string
 ) => {
   const ua = navigator.userAgent
   const engagement = engagementSummary()
-  const status = isNew ? 'New visitor' : `Returning visitor · ${ordinal(identity.visits)} visit`
-  const place = [geo.city, geo.country].filter((v) => v && v !== 'Unknown').join(', ') || 'unknown location'
-  const network = geo.isp !== 'Unknown' ? ` · ${geo.isp}` : ''
-
   return {
-    // New in this version
-    email_subject: `${status} · ${place}${network}`,
-    visitor_status: status,
-    visitor_is_new: isNew ? 'yes' : 'no',
+    visitor_is_new: identity.visits === 1 ? 'yes' : 'no',
     visitor_id: identity.id.slice(0, 8),
     visit_number: String(identity.visits),
     first_seen: nzDate(identity.firstSeen),
-    visitor_country_name: geo.countryName,
-    visitor_org: geo.isp,
-    visitor_company: geo.isp,
-    geo_source: geo.source,
     engagement_summary: engagement.headline,
     time_on_site: engagement.timeOnSite,
     max_scroll: engagement.maxScroll,
@@ -215,15 +167,7 @@ const buildParams = (
     links_clicked: engagement.links,
     send_trigger: trigger,
 
-    // Sent by the previous version; kept so the current template still renders
-    visitor_ip: geo.ip,
-    visitor_city: geo.city,
-    visitor_region: geo.region,
-    visitor_country: geo.country,
-    visitor_timezone: geo.timezone,
-    visitor_isp: geo.isp,
     visit_timestamp: new Date().toLocaleString('en-NZ', { timeZone: 'Pacific/Auckland' }),
-    visitor_user_agent: ua,
     visitor_browser: parseBrowser(ua),
     visitor_os: parseOS(ua),
     visitor_device_type: deviceType(),
@@ -249,55 +193,52 @@ export const startVisitorTracking = () => {
   started = true
 
   applyOwnerFlag()
-  startEngagement()
 
   if (!ENABLE_VISITOR_TRACKING) return log('disabled by ENABLE_VISITOR_TRACKING')
-  const serverMode = Boolean(VISITOR_API)
-  if (!serverMode && (!EMAILJS_SERVICE_ID || !EMAILJS_TEMPLATE_ID || !EMAILJS_PUBLIC_KEY)) {
-    return log('EmailJS configuration missing')
-  }
   if (storage.get(OWNER_KEY) === '1') return log('owner browser: not notifying')
   if (isAutomated()) return log('automated browser: not notifying')
 
   storage.remove(LEGACY_KEY)
-  const { identity, isNew } = touchIdentity()
-  const last = identity.lastNotified ? new Date(identity.lastNotified).getTime() : 0
-  if (!isNew && Date.now() - last < NOTIFY_INTERVAL_MS) return log('already notified in the last 24h', identity)
+  const identity = touchIdentity()
+  const notified = (value: VisitorIdentity) =>
+    value.lastNotified && Date.now() - Date.parse(value.lastNotified) < NOTIFY_INTERVAL_MS
+  if (notified(identity)) return log('already notified in the last 24h')
 
-  // Capture landing details now: the URL can change (hash links) before we send.
-  const landing = { referrer: document.referrer || 'Direct', pageUrl: window.location.href, utm: utmParams() }
-  // In server mode the server looks up the location from the request, so the browser makes no third-party call.
-  const geoPromise: Promise<VisitorGeolocation | null> = serverMode ? Promise.resolve(null) : getGeolocation(DEBUG)
-  let geo: VisitorGeolocation | null = null
-  void geoPromise.then((g) => (geo = g))
-
+  startEngagement()
+  // Keep campaign attribution, but don't forward arbitrary query parameters.
+  const landing = {
+    referrer: document.referrer ? new URL(document.referrer).origin : 'Direct',
+    pageUrl: location.origin + location.pathname,
+    utm: utmParams(),
+  }
   let sent = false
   const send = async (trigger: string) => {
     if (sent) return
     sent = true
-    // Claim the slot first so a second tab cannot send a duplicate.
-    identity.lastNotified = new Date().toISOString()
-    storage.set(IDENTITY_KEY, JSON.stringify(identity))
+    // A second tab may have sent or opted out since this page opened.
+    const current = readIdentity() ?? identity
+    if (storage.get(OWNER_KEY) === '1' || current.id !== identity.id || notified(current)) return
+    const claimedAt = new Date().toISOString()
+    storage.set(IDENTITY_KEY, JSON.stringify({ ...current, lastNotified: claimedAt }))
 
-    const location = serverMode
-      ? null
-      : geo ?? (await Promise.race([geoPromise, new Promise<null>((r) => setTimeout(() => r(null), 1500))]))
-    const params = buildParams(identity, isNew, location ?? UNKNOWN_GEO, landing, trigger)
-    const url = serverMode ? VISITOR_API : EMAILJS_ENDPOINT
-    const body = serverMode
-      ? params
-      : { service_id: EMAILJS_SERVICE_ID, template_id: EMAILJS_TEMPLATE_ID, user_id: EMAILJS_PUBLIC_KEY, template_params: params }
-    log('sending', url, params)
+    const body = buildParams(current, landing, trigger)
+    log('sending report', trigger)
     try {
       // keepalive lets the request finish after the tab closes
-      const response = await fetch(url, {
+      const response = await fetch('/api/visit', {
         method: 'POST',
         keepalive: true,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       })
+      if (!response.ok) throw new Error('Delivery returned ' + response.status)
       log('delivery responded', response.status)
     } catch (error) {
+      // Permit another page load to retry without undoing a newer tab's claim.
+      const latest = readIdentity()
+      if (latest?.id === current.id && latest.lastNotified === claimedAt) {
+        storage.set(IDENTITY_KEY, JSON.stringify({ ...latest, lastNotified: null }))
+      }
       log('send failed', error)
     }
   }
@@ -313,5 +254,5 @@ export const startVisitorTracking = () => {
       void send(`still browsing after ${SEND_AFTER_VISIBLE_S}s`)
     }
   }, 5000)
-  log('tracking', { identity, isNew })
+  log('tracking enabled')
 }

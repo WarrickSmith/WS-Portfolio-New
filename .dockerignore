@@ -85,3 +85,4 @@ __tests__/
 # Temporary files
 tmp/
 temp/
+stack.env

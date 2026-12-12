@@ -1,18 +1,3 @@
-export interface VisitorGeolocation {
-  ip: string
-  city: string
-  region: string
-  /** ISO country code, e.g. NZ */
-  country: string
-  /** Full country name, e.g. New Zealand */
-  countryName: string
-  latitude: number
-  longitude: number
-  timezone: string
-  isp: string
-  source: 'ipapi.co' | 'geojs.io' | 'none'
-}
-
 export interface UTMParams {
   source: string
   medium: string

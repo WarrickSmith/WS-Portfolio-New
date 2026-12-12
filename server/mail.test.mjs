@@ -1,0 +1,80 @@
+// Run with Node's built-in test runner. Neither SMTP nor Google is contacted.
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import test from 'node:test'
+import nodemailer from 'nodemailer'
+
+test('portfolio mail endpoints', async t => {
+  Object.assign(process.env, {
+    SMTP_HOST: 'smtp.example.invalid',
+    SMTP_USER: 'sender@example.invalid',
+    SMTP_PASS: 'test-password',
+    CONTACT_TO: 'contact@example.invalid',
+    NOTIFY_TO: 'visits@example.invalid',
+    NOTIFY_PER_IP_PER_HOUR: '3',
+    NOTIFY_DAILY_LIMIT: '5',
+    ENABLE_VISITOR_TRACKING: 'true',
+    RECAPTCHA_SITE_KEY: 'test-public',
+    RECAPTCHA_SECRET_KEY: 'test-secret',
+  })
+
+  const messages = []
+  let fail = false
+  t.mock.method(nodemailer, 'createTransport', () => ({
+    async sendMail(message) {
+      if (fail) throw new Error('Simulated mail failure')
+      messages.push(message)
+    },
+  }))
+  const request = globalThis.fetch
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, 'https://www.google.com/recaptcha/api/siteverify')
+    assert.equal(options.body.get('secret'), 'test-secret')
+    return Response.json({ success: options.body.get('response') === 'valid' })
+  })
+  const { server } = await import('./server.mjs')
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => server.close())
+  const base = 'http://127.0.0.1:' + server.address().port
+  const post = async (endpoint, payload, agent = 'test') => {
+    const response = await request(base + '/api/' + endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'User-Agent': agent },
+      body: JSON.stringify(payload),
+    })
+    return response.status
+  }
+
+  const config = await (await request(base + '/config.js')).text()
+  assert.match(config, /test-public/)
+  assert.doesNotMatch(config, /test-secret|test-password|example.invalid/)
+  const enquiry = {
+    user_name: 'Test Visitor', user_email: 'test@example.invalid', message: 'Test enquiry',
+    captchaToken: 'valid', to: 'ignored@example.invalid',
+  }
+  assert.equal(await post('contact', { ...enquiry, user_email: 'bad\naddress' }), 400)
+  assert.equal(await post('contact', { ...enquiry, message: ' ' }), 400)
+  assert.equal(await post('contact', { ...enquiry, captchaToken: 'invalid' }), 403)
+  assert.equal(await post('contact', { ...enquiry, message: 'x'.repeat(17000) }), 413)
+  assert.equal(messages.length, 0)
+  assert.equal(await post('contact', enquiry), 204)
+  assert.equal(messages[0].to, process.env.CONTACT_TO)
+  assert.equal(messages[0].replyTo.address, enquiry.user_email)
+  assert.ok(messages[0].text.includes(enquiry.message))
+
+  const visit = { visitor_id: 'abcd1234', visit_number: '2', projects_opened: '<example>' }
+  fail = true
+  assert.equal(await post('visit', visit), 502)
+  assert.equal(await post('contact', enquiry), 502)
+  fail = false
+  assert.equal(await post('visit', visit), 204)
+  assert.equal(await post('visit', visit), 204)
+  assert.equal(messages.length, 2)
+  assert.match(messages[1].subject, /Returning visitor/)
+  assert.match(messages[1].html, /&lt;example&gt;/)
+  assert.equal(messages[1].to, process.env.NOTIFY_TO)
+  assert.equal(await post('visit', visit, 'another browser'), 204)
+  assert.equal(await post('visit', visit, 'fourth attempt'), 429)
+  assert.equal(await post('contact', enquiry), 204)
+})

@@ -1,119 +1,36 @@
-# WS-Portfolio-New — Deployment Guide
+# Deployment and mail verification
 
-## Overview
+## Review before publishing
 
-- Container runtime: Docker on `node:24-alpine`
-- Static server: `serve`
-- Reverse proxy: Nginx Proxy Manager
-- Deployment surface: Portainer
-- CI publisher: GitHub Actions
+The [workflow](../.github/workflows/ci.yml) publishes `registry.wsapz.com/ws-portfolio-new:latest` on pushes to `main`. The [Compose file](../docker-compose.yml) pulls that image. For an isolated review of a branch use the [local instructions](../README.md) or build a separate image.
 
-## CI/CD Flow
-
-`.github/workflows/ci.yml` runs on pushes to `main`.
-
-Workflow steps:
-
-1. `actions/checkout@v6`
-2. `docker/setup-buildx-action@v4`
-3. `docker/login-action@v4`
-4. `docker/build-push-action@v7`
-
-Publish target:
-
-- registry: `registry.wsapz.com`
-- image: `registry.wsapz.com/ws-portfolio-new:latest`
-- GitHub secret: `REGISTRY_PASSWORD`
-
-The workflow does not pass EmailJS, reCAPTCHA, API, or visitor-tracking settings as Docker build args.
-
-## Docker Image Behavior
-
-The `Dockerfile` is multi-stage:
-
-1. install dependencies
-2. run `npm run build`
-3. copy `dist/` and `server/` (two production dependencies: `serve-handler`, `nodemailer`) into a small runtime image
-4. run `docker-entrypoint.sh`, which writes `config.js` and decides the visitor-email mode
-5. start `node /app/server/server.mjs` on port 3000 (static site, `/api/visit`, `/healthz`)
-
-Optional SMTP variables for visitor emails are listed in [visitor-notifications.md](./visitor-notifications.md).
-
-## Runtime Environment Injection
-
-Production configuration is injected at container start, not baked into the bundle.
-
-```text
-Portainer/container env
-  -> docker-entrypoint.sh
-  -> /app/dist/config.js
-  -> window.__ENV
-  -> src/config/env.ts
+```sh
+docker build -t portfolio-review .
+docker run --rm --env-file .env -p 127.0.0.1:3000:3000 portfolio-review
 ```
 
-Supported client-safe keys:
+## Portainer settings
 
-- `EMAILJS_SERVICE_ID`
-- `EMAILJS_TEMPLATE_ID`
-- `EMAILJS_CONTACT_TEMPLATE_ID`
-- `EMAILJS_PUBLIC_KEY`
-- `RECAPTCHA_SITE_KEY`
-- `DEBUG_VISITOR_TRACKING`
-- `API_URL`
-- `ENABLE_VISITOR_TRACKING`
+Use the [environment template](../.env.example) as a checklist. Import settings into the stack’s environment and recreate the container when changing them. Do not commit filled-in environment files. The server generates a non-cacheable `/config.js` response with the public site key and two boolean flags. The Docker build needs no secrets.
 
-## Docker Compose Path
+| Setting | Purpose |
+| --- | --- |
+| `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` | Outgoing mail host, login and password or app password |
+| `SMTP_PORT`, `SMTP_SECURE` | Default 465 with implicit TLS. For STARTTLS use 587 and false. The transport requires encryption. |
+| `NOTIFY_FROM` | Provider-authorised sender for both kinds of email. Defaults to the login address. |
+| `NOTIFY_TO` | Visitor inbox. Defaults to the login address. |
+| `CONTACT_TO` | Enquiry inbox. Defaults to the visitor inbox. |
+| `RECAPTCHA_SITE_KEY`, `RECAPTCHA_SECRET_KEY` | Public and private keys from the same Google reCAPTCHA v2 checkbox registration. Allow the intended domain in Google’s console. Use a development key pair for localhost. |
+| `ENABLE_VISITOR_TRACKING` | Set true to enable [visitor reports](visitor-notifications.md). Default false. |
+| `NOTIFY_PER_IP_PER_HOUR`, `NOTIFY_DAILY_LIMIT` | Visitor email attempt limits. Defaults 4 and 250. |
+| `DEBUG_VISITOR_TRACKING` | Browser decision logging. Default false. |
 
-Use the repo compose file for local Docker and Portainer deployments:
+Keep SMTP and Google’s verification endpoint reachable from the container. Restrict direct access to port 3000 to the trusted proxy. Forward `ws.wsapz.com` over HTTPS to the container, including `/api/*` and `/config.js`. Have NGINX overwrite `X-Real-IP` with the actual client address. The server falls back to the last forwarded address or the socket address. Avoid caching the HTML and runtime config.
 
-```bash
-docker compose up -d
-```
+## Smoke checks
 
-`docker-compose.yml` is image-only and pulls `registry.wsapz.com/ws-portfolio-new:latest`.
-Log in to `registry.wsapz.com` on the host before running Compose.
-
-## Portainer Deployment Path
-
-For production, Portainer should pull the registry image rather than rebuilding locally.
-Use the repo root [`docker-compose.yml`](../docker-compose.yml) file with `stack.env`.
-
-The compose file is image-only by design:
-
-```yaml
-services:
-  ws-portfolio:
-    image: registry.wsapz.com/ws-portfolio-new:latest
-    container_name: ws-portfolio-app
-    restart: unless-stopped
-    ports:
-      - "3000:3000"
-    environment:
-      EMAILJS_SERVICE_ID: ${EMAILJS_SERVICE_ID}
-      EMAILJS_TEMPLATE_ID: ${EMAILJS_TEMPLATE_ID}
-      EMAILJS_CONTACT_TEMPLATE_ID: ${EMAILJS_CONTACT_TEMPLATE_ID}
-      EMAILJS_PUBLIC_KEY: ${EMAILJS_PUBLIC_KEY}
-      RECAPTCHA_SITE_KEY: ${RECAPTCHA_SITE_KEY}
-      DEBUG_VISITOR_TRACKING: ${DEBUG_VISITOR_TRACKING:-false}
-      API_URL: ${API_URL:-http://localhost:3000}
-      ENABLE_VISITOR_TRACKING: ${ENABLE_VISITOR_TRACKING:-false}
-```
-
-## Nginx Proxy Manager
-
-- domain: `ws.wsapz.com`
-- forward host: `ws-portfolio-app`
-- forward port: `3000`
-- SSL: Let's Encrypt
-
-Security headers such as Content Security Policy remain proxy-owned. Configure CSP in Nginx Proxy Manager or another upstream proxy layer, not in the SPA HTML template.
-
-## Troubleshooting
-
-| Issue | Resolution |
-|-------|------------|
-| Container fails to start | `docker logs ws-portfolio-app` |
-| Runtime config missing in browser | verify env vars are present in Portainer and inspect `/config.js` |
-| Portainer is still running an old image | pull `registry.wsapz.com/ws-portfolio-new:latest` again before redeploy |
-| Local `docker compose up -d` cannot pull the image | run `docker login registry.wsapz.com` on that Docker host and confirm the `ws-portfolio-new:latest` tag exists |
-| Proxy returns 502 | confirm Nginx Proxy Manager targets `ws-portfolio-app:3000` |
+1. Confirm `GET /healthz` returns `ok`. Check the startup log for configured SMTP, contact and visitor flags. These report configuration presence. They do not validate credentials.
+2. Select a contact reason, complete reCAPTCHA and send a test to a mailbox you control. Confirm Reply addresses the visitor. The server fixes the sender, subject and recipient. It limits contact attempts to ten per IP per hour independently of visitor limits.
+3. For `POST /api/contact`, expect 204 after SMTP accepts the message. Check 400 for invalid fields, 403 for invalid verification, 429 for throttling, 503 for verification unavailability and 502 for SMTP failure. With incomplete credentials the UI offers email drafts and the endpoint returns 404.
+4. From a separate browser with reports enabled, open a project and leave the tab. Check the report and revisit within 24 hours to check suppression. Use `?owner=on` on your regular browser.
+5. After approval and merge, pull the published image in Portainer and redeploy with the updated variables. Retain the previous image and its settings for rollback.

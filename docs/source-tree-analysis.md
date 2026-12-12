@@ -1,67 +1,15 @@
-# WS-Portfolio-New — Source Tree Analysis
+# Source map
 
-## Directory Structure
-
-```text
-ws-portfolio-new/
-├── .github/
-│   └── workflows/
-│       └── ci.yml                     # GitHub Actions build and publish workflow
-├── Dockerfile                         # Multi-stage build and runtime image
-├── docker-compose.yml                 # Image-only compose file for local Docker and Portainer
-├── docker-entrypoint.sh               # Writes /dist/config.js from runtime env vars
-├── .env.example                       # Local development env template
-├── stack.env.example                  # Portainer/runtime env template
-├── README.md
-├── CLAUDE.md
-├── NGINX-DEPLOYMENT.md
-├── package.json
-├── webpack.common.cjs
-├── webpack.dev.cjs
-├── webpack.prod.cjs
-├── src/
-│   ├── App.tsx
-│   ├── main.tsx
-│   ├── assets/
-│   ├── components/
-│   │   ├── MainPage.tsx
-│   │   ├── VisitorTracker.tsx
-│   │   ├── about/
-│   │   ├── common/
-│   │   ├── contact/
-│   │   ├── namecard/
-│   │   └── portfolio/
-│   ├── config/
-│   │   └── env.ts                     # Runtime/build env access gateway
-│   ├── data/
-│   ├── hooks/
-│   ├── lib/
-│   │   └── cn.ts                      # clsx + tailwind-merge helper
-│   ├── services/
-│   ├── styles/
-│   │   └── main.css                   # Tailwind import + theme tokens
-│   └── types/
-├── docs/
-└── _bmad-output/
-```
-
-## Important Paths
-
-| Path | Purpose |
-|------|---------|
-| `src/components/MainPage.tsx` | Top-level card layout and expansion state |
-| `src/components/common/renderChildDiv.tsx` | Maps selected card IDs to expanded content |
-| `src/components/about/` | About card preview and expanded content |
-| `src/components/portfolio/` | Portfolio preview and expanded content |
-| `src/components/contact/` | Contact preview, layout, and form |
-| `src/config/env.ts` | Reads runtime env from `window.__ENV` with dev fallback |
-| `src/styles/main.css` | Tailwind tokens, typography, spacing, animation utilities |
-| `docker-entrypoint.sh` | Generates runtime `config.js` from container env |
-| `.github/workflows/ci.yml` | Builds and publishes the Docker image on pushes to `main` |
-
-## Notes
-
-- The old `box2`-`box5` folder structure is gone.
-- `GlobalStyle.ts` is gone; Tailwind token definitions live in `src/styles/main.css`.
-- `docker-compose.yml` pulls `registry.wsapz.com/ws-portfolio-new:latest` for both local Docker and Portainer.
-- Production publishing targets `registry.wsapz.com/ws-portfolio-new:latest`.
+| Location | Purpose |
+| --- | --- |
+| `index.html`, `public/` | Metadata, font preload, app icons, static configuration stub and social preview |
+| `src/main.tsx`, `src/App.tsx` | React entry and page composition |
+| `src/components/` | [Components](component-inventory.md), grouped by page area |
+| `src/components/hero/field.ts` | Canvas geometry and lighting |
+| `src/data/`, `src/assets/work/` | Profile, cases, cover art, portrait and screenshots |
+| `src/styles/main.css` | Style tokens, themes, responsive layouts and motion |
+| `src/config/`, `src/tracking/` | Browser configuration and visitor reports |
+| `src/hooks/`, `src/types/`, `src/lib/` | Local time hook, types and styling utilities |
+| `server/` | Node runtime, contact verification, visitor mail, tests and independent package lock |
+| `webpack.*.cjs`, `postcss.config.cjs` | TypeScript, styles, assets and bundling |
+| `Dockerfile`, `docker-compose.yml`, `.github/workflows/ci.yml` | Image build, runtime settings and publication |

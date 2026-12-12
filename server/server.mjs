@@ -1,10 +1,5 @@
-// Runtime server for the portfolio container. Replaces `serve`:
-//  - serves the built site from dist/ (single-page fallback to index.html)
-//  - POST /api/visit: emails the owner about a visitor over SMTP (no EmailJS monthly cap)
-//  - GET /healthz: liveness for the container health check
-//
-// The visit endpoint is only active when SMTP_HOST, SMTP_USER and SMTP_PASS are set. Without
-// them it answers 404 and the browser keeps using EmailJS (see docker-entrypoint.sh).
+// Portfolio runtime. Only the allowlisted public configuration is sent to the browser.
+import { deliverContact } from './contact.mjs'
 import crypto from 'node:crypto'
 import http from 'node:http'
 import path from 'node:path'
@@ -26,11 +21,24 @@ const mailer = smtpReady
       host: env.SMTP_HOST,
       port: smtpPort,
       secure: env.SMTP_SECURE ? env.SMTP_SECURE === 'true' : smtpPort === 465,
+      requireTLS: true,
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
       auth: { user: env.SMTP_USER, pass: env.SMTP_PASS },
     })
   : null
 const notifyTo = env.NOTIFY_TO || env.SMTP_USER
-const notifyFrom = env.NOTIFY_FROM || `Portfolio visitors <${env.SMTP_USER}>`
+const notifyFrom = env.NOTIFY_FROM || `Portfolio <${env.SMTP_USER}>`
+
+const enabled = value => /^(true|1|on|yes)$/i.test(value?.trim() || '')
+const contactReady = Boolean(mailer && env.RECAPTCHA_SECRET_KEY && env.RECAPTCHA_SITE_KEY)
+const visitorsEnabled = Boolean(mailer && enabled(env.ENABLE_VISITOR_TRACKING))
+const publicConfig = {
+  RECAPTCHA_SITE_KEY: contactReady ? env.RECAPTCHA_SITE_KEY : '',
+  ENABLE_VISITOR_TRACKING: visitorsEnabled,
+  DEBUG_VISITOR_TRACKING: enabled(env.DEBUG_VISITOR_TRACKING),
+}
 
 // Fields the browser may send. Anything else is dropped; location comes from the server.
 const CLIENT_FIELDS = [
@@ -45,6 +53,7 @@ const CLIENT_FIELDS = [
 
 // ---------------------------------------------------------------- limits and dedupe
 
+const contactAttempts = new Map()
 const perIp = new Map() // ip -> { count, windowStart }
 let day = ''
 let sentToday = 0
@@ -57,18 +66,19 @@ const rollDay = () => {
     sentToday = 0
     seenToday.clear()
     perIp.clear()
+    contactAttempts.clear()
   }
 }
 
-const allowIp = (ip) => {
+const allowIp = (counts, ip, limit) => {
   const now = Date.now()
-  const entry = perIp.get(ip)
+  const entry = counts.get(ip)
   if (!entry || now - entry.windowStart > 3600_000) {
-    perIp.set(ip, { count: 1, windowStart: now })
+    counts.set(ip, { count: 1, windowStart: now })
     return true
   }
   entry.count += 1
-  return entry.count <= PER_IP_PER_HOUR
+  return entry.count <= limit
 }
 
 // ---------------------------------------------------------------- helpers
@@ -158,6 +168,7 @@ const buildEmail = (v, geo, ip, userAgent) => {
     ['Sections', v.sections_viewed],
     ['Links clicked', v.links_clicked],
     ['Came from', [v.visitor_referrer, v.visitor_utm_source, v.visitor_utm_medium, v.visitor_utm_campaign].filter(Boolean).join(' · ')],
+    ['Visitor ID', v.visitor_id],
     ['Visit', `#${v.visit_number || '1'} · first seen ${v.first_seen || 'now'}`],
     ['Device', `${v.visitor_device_type} · ${v.visitor_browser} on ${v.visitor_os} · ${v.visitor_screen_resolution} (viewport ${v.visitor_viewport_size})`],
     ['Language · connection', `${v.visitor_language} · ${v.visitor_connection_type}`],
@@ -176,26 +187,26 @@ const buildEmail = (v, geo, ip, userAgent) => {
     `Sent because the visitor ${v.send_trigger || 'visited'}.`,
   ].join('\n')
   const html = `<div style="font-family:Arial,sans-serif;background:#0b0b0e;color:#e9e9ec;padding:24px">
-  <p style="color:#ffb400;font-size:12px;letter-spacing:2px;margin:0">${escapeHtml(String(v.visitor_status || 'Visitor').toUpperCase())}</p>
+  <p style="color:#99b4ff;font-size:12px;letter-spacing:2px;margin:0">${escapeHtml(String(v.visitor_status || 'Visitor').toUpperCase())}</p>
   <h2 style="margin:6px 0 4px">${escapeHtml(geo.city)}, ${escapeHtml(geo.countryName)}</h2>
   <p style="color:#a3a3ad;margin:0 0 18px">${escapeHtml(geo.isp)}</p>
   <p style="font-size:16px;margin:0 0 10px"><b>${escapeHtml(v.engagement_summary || '')}</b></p>
   <table style="font-size:13px;color:#c9c9cf;border-collapse:collapse">
-    ${rows.map(([k, val]) => `<tr><td style="padding:3px 14px 3px 0;color:#77777f;vertical-align:top;white-space:nowrap">${escapeHtml(k)}</td><td>${escapeHtml(val || '—')}</td></tr>`).join('\n    ')}
+    ${rows.map(([k, val]) => `<tr><td style="padding:3px 14px 3px 0;color:#a8acb9;vertical-align:top;white-space:nowrap">${escapeHtml(k)}</td><td>${escapeHtml(val || '—')}</td></tr>`).join('\n    ')}
   </table>
-  <p style="color:#55555c;font-size:11px;margin-top:18px">${escapeHtml(userAgent)}<br>Sent because the visitor ${escapeHtml(v.send_trigger || 'visited')}.</p>
+  <p style="color:#959eb5;font-size:11px;margin-top:18px">${escapeHtml(userAgent)}<br>Sent because the visitor ${escapeHtml(v.send_trigger || 'visited')}.</p>
 </div>`
   return { subject, text, html }
 }
 
 // ---------------------------------------------------------------- routes
 
-const handleVisit = async (req, res) => {
-  if (!mailer) {
+const handleMail = async (req, res, contact) => {
+  if (contact ? !contactReady : !visitorsEnabled) {
     res.writeHead(404).end()
     return
   }
-  if (!String(req.headers['content-type'] || '').startsWith('application/json')) {
+  if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
     res.writeHead(415).end()
     return
   }
@@ -206,18 +217,32 @@ const handleVisit = async (req, res) => {
     res.writeHead(error.status || 400, { Connection: 'close' }).end()
     return
   }
-  // Answer at once; the browser is usually leaving the page.
-  res.writeHead(204).end()
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return res.writeHead(400).end()
+  }
 
   rollDay()
   const ip = clientIp(req)
+  if (contact) {
+    if (!allowIp(contactAttempts, ip, 10)) return res.writeHead(429).end()
+    const status = await deliverContact(payload, {
+      secret: env.RECAPTCHA_SECRET_KEY,
+      from: notifyFrom,
+      to: env.CONTACT_TO || notifyTo,
+      mailer,
+    })
+    return res.writeHead(status).end()
+  }
+
+  if (!payload.visitor_id || !payload.visit_number) return res.writeHead(400).end()
   const userAgent = clean(req.headers['user-agent'], 400)
   const key = crypto.createHash('sha256').update(`${ip}|${userAgent}|${day}`).digest('hex')
-  if (seenToday.has(key)) return
-  if (!allowIp(ip) || sentToday >= DAILY_LIMIT) {
+  if (seenToday.has(key)) return res.writeHead(204).end()
+  if (!allowIp(perIp, ip, PER_IP_PER_HOUR) || sentToday >= DAILY_LIMIT) {
     console.warn(`[visit] limit reached (ip ${ip}, ${sentToday} sent today)`)
-    return
+    return res.writeHead(429).end()
   }
+  const sendDay = day
   seenToday.add(key)
   sentToday += 1
 
@@ -230,8 +255,12 @@ const handleVisit = async (req, res) => {
     const geo = await geolocate(ip)
     const { subject, text, html } = buildEmail(visit, geo, ip, userAgent)
     await mailer.sendMail({ from: notifyFrom, to: notifyTo, subject, text, html })
+    res.writeHead(204).end()
     console.log(`[visit] emailed: ${subject}`)
   } catch (error) {
+    // Count the attempt against the abuse limits, but allow a later visit to retry.
+    if (day === sendDay) seenToday.delete(key)
+    res.writeHead(502).end()
     console.error('[visit] send failed:', error.message)
   }
 }
@@ -254,11 +283,19 @@ const staticConfig = {
   ],
 }
 
-const server = http.createServer((req, res) => {
+export const server = http.createServer((req, res) => {
   const url = (req.url || '/').split('?')[0]
-  if (url === '/api/visit' && req.method === 'POST') {
-    handleVisit(req, res).catch((error) => {
-      console.error('[visit] error:', error.message)
+  if (url === '/config.js' && (req.method === 'GET' || req.method === 'HEAD')) {
+    res.writeHead(200, {
+      'Content-Type': 'application/javascript; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    }).end(`window.__ENV = ${JSON.stringify(publicConfig)};\n`)
+    return
+  }
+  if ((url === '/api/visit' || url === '/api/contact') && req.method === 'POST') {
+    handleMail(req, res, url === '/api/contact').catch((error) => {
+      console.error('[mail] error:', error.message)
       if (!res.headersSent) res.writeHead(500).end()
     })
     return
@@ -277,11 +314,13 @@ const server = http.createServer((req, res) => {
   })
 })
 
-server.listen(PORT, () => {
-  console.log(`Portfolio serving ${STATIC_DIR} on :${PORT}`)
-  console.log(smtpReady ? `Visitor emails: SMTP via ${env.SMTP_HOST} to ${notifyTo}` : 'Visitor emails: SMTP not configured, browser uses EmailJS')
-})
+if (import.meta.main) {
+  server.listen(PORT, () => {
+    console.log(`Portfolio serving ${STATIC_DIR} on :${PORT}`)
+    console.log(`SMTP configured: ${smtpReady}. Visitor reports: ${visitorsEnabled}. Contact form: ${contactReady}.`)
+  })
 
-const shutdown = () => server.close(() => process.exit(0))
-process.on('SIGTERM', shutdown)
-process.on('SIGINT', shutdown)
+  const shutdown = () => server.close(() => process.exit(0))
+  process.on('SIGTERM', shutdown)
+  process.on('SIGINT', shutdown)
+}
