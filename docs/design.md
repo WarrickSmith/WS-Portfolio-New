@@ -1,13 +1,13 @@
 # Design notes
 
-[Desktop · dark theme](screens/desktop.webp) · [Mobile · light theme](screens/mobile.webp)
+[Desktop · dark theme](screens/desktop.webp) · [Mobile · light theme](screens/mobile.webp) · [Music Manager case study](screens/music-manager.webp)
 
 ## Who needs what?
 
 A hiring manager can see the role, commercial banking background and engineering decisions. A prospective client can recognise a similar problem, inspect a working product and make contact. The first screen names the role and links to work. Longer explanations stay inside project dialogs.
 
 - [Brittany Chiang’s portfolio](https://brittanychiang.com/) makes the person, role and navigation easy to scan. Here a persistent header keeps contact and project access close.
-- [Linear](https://linear.app/) puts product evidence close to the proposition. Three generated editorial covers distinguish the domains. The case studies use actual app captures from the existing project. RaceDay’s design concepts are labelled separately.
+- [Linear](https://linear.app/) puts product evidence close to the proposition. Three generated editorial covers distinguish the domains. The case studies use app captures. The Music Manager gallery uses the app’s dashboard components at revision `2e7f5c7` with sample data based on the supplied screenshots. RaceDay’s design concepts are labelled separately.
 - [Anthropic’s agent guidance](https://www.anthropic.com/engineering/building-effective-agents) and [BMad](https://docs.bmad-method.org/) informed the distinction between specifying, delegating and verifying. The MSFS example connects a real airport conflict to a decision rule and a recovery test. The workplace example distinguishes read-only review from making changes.
 
 ## Motion and rendering

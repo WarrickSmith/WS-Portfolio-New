@@ -47,7 +47,7 @@ const CaseStudy = ({ project, onClose }: CaseStudyProps) => {
         <figure>
           <a className="screenshot" href={current.src} target="_blank" rel="noreferrer"
             aria-label={'Open full-size screenshot in a new tab · ' + current.caption}>
-            <img key={current.src} src={current.src} alt={current.caption} />
+            <img key={current.src} src={current.src} alt={current.caption} style={{ aspectRatio: project.galleryRatio }} />
           </a>
           <figcaption>
             <span aria-live="polite">{index + 1} / {gallery.length} · {current.caption}</span>

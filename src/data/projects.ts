@@ -7,10 +7,10 @@ import racedayRace from '../assets/work/raceday-race.webp'
 import racedayGemini from '../assets/work/raceday-concept-gemini.webp'
 import racedayChatGpt from '../assets/work/raceday-concept-chatgpt.webp'
 import racedayFinal from '../assets/work/raceday-concept-final.webp'
-import musicManager from '../assets/work/music-manager.webp'
-import musicManagerLight from '../assets/work/music-manager-light.webp'
-import musicManagerLogin from '../assets/work/music-manager-login.webp'
-
+import musicAdmin from '../assets/work/music-admin.webp'
+import musicCreate from '../assets/work/music-create.webp'
+import musicGrades from '../assets/work/music-grades.webp'
+import musicCompetitor from '../assets/work/music-competitor.webp'
 import flight from '../assets/work/flight.webp'
 import racing from '../assets/work/racing.webp'
 import skating from '../assets/work/skating.webp'
@@ -25,6 +25,7 @@ export type Project = {
   brief: string
   role: string
   result: string
+  galleryRatio?: string
   gallery: { src: string; caption: string }[]
   links: { label: string; href: string }[]
 }
@@ -70,17 +71,19 @@ export const projects: Project[] = [
   {
     id: 'music-manager',
     title: 'Music Manager',
-    category: 'Workflow automation',
+    category: 'Competition management',
     cover: skating,
-    summary: 'Collecting and checking figure skating music, then exporting it in competition order.',
+    summary: 'Skaters upload their tracks. Organisers cue and play each routine’s music at the rink.',
     tools: ['AI-assisted', 'Next.js', 'Appwrite', 'React'],
-    brief: 'Give organisers one place to collect music, check for missing tracks and prepare files for the sound desk before a competition.',
-    role: 'I mapped the workflow for skaters and club admins, then guided AI agents through the build and redesign. I focused on exceptions like late replacements and MP3s that stop playing halfway through.',
-    result: 'Skaters can check playback and replace a track before the deadline. Organisers can repair damaged MP3s and export a single ZIP in skating order.',
+    brief: 'A skater can enter several competitions with different music. When they take the ice, the sound desk needs the right track for that entrant, grade and programme.',
+    role: 'I mapped the organiser and skater workflows, then guided AI agents through the build. We automated grade setup so organisers can start with standard grades or copy them from a past competition.',
+    result: 'Skaters upload, play and replace tracks for each competition before the deadline. Organisers manage every entrant’s music, stream it directly from the app during the event or export it in skating order.',
+    galleryRatio: '2 / 1',
     gallery: [
-      { src: musicManager, caption: 'The competition music portal' },
-      { src: musicManagerLight, caption: 'The portal in light mode' },
-      { src: musicManagerLogin, caption: 'Sign-in for competitors and organisers' },
+      { src: musicAdmin, caption: 'Organisers can find any entrant’s track and play it at the rink' },
+      { src: musicCreate, caption: 'Create a competition with default grades or copy an existing set' },
+      { src: musicGrades, caption: 'Manage grades, set deadlines and open the competition for uploads' },
+      { src: musicCompetitor, caption: 'Skaters can upload, review and play their music for each competition' },
     ],
     links: [
       { label: 'Visit Music Manager', href: 'https://mm.wsapz.com' },
