@@ -1,94 +1,34 @@
-# WS-Portfolio-New
+# Warrick Smith · AI Orchestration Engineer
 
-Portfolio site for Warrick Smith, AI Orchestration Engineer. Single-page, dark, motion-led: a canvas "orchestration field" hero, scroll-driven project features with shared-element case studies, a five-stage method track and a contact form.
+Auckland-based developer portfolio for [ws.wsapz.com](https://ws.wsapz.com). React 19, TypeScript, Tailwind CSS, Canvas and Webpack. A Node 24 server serves the build and sends contact messages and visitor reports through SMTP.
 
-Built on React 19, TypeScript 6, Tailwind CSS 4, Framer Motion 12 and Webpack 5. Content lives in `src/data/site.ts` and `src/data/projects.ts`.
+![Portfolio preview](public/og-image.png)
 
-Planned production target: `https://ws.wsapz.com`
+## Review locally
 
-## Stack
+Use Node 24.2 or newer and npm. From the repository root, run the following commands.
 
-- React 19.2.x
-- TypeScript 6.0.x
-- Tailwind CSS 4
-- Framer Motion 12
-- Geist and Geist Mono (self-hosted via Fontsource)
-- Webpack 5
-- EmailJS + reCAPTCHA
-- Docker multi-stage runtime on Node 24 Alpine, served by `server/server.mjs` (static site + SMTP visitor endpoint)
-
-## Local Development
-
-```bash
-git clone https://github.com/WarrickSmith/ws-portfolio-new.git
-cd ws-portfolio-new
-npm install
-cp .env.example .env
-npm run dev
+```sh
+npm ci
+npm ci --prefix server
+npm test
+npm run build
+npm start
 ```
 
-The dev server runs on `http://localhost:3000`.
+Open [localhost:3000](http://localhost:3000/#contact). The [contact form](docs/screens/contact.webp) is always visible. Visitors can write and send on the page or copy the address. Sending stays disabled until SMTP and reCAPTCHA are configured.
 
-## Environment Configuration
+Copy [.env.example](.env.example) to `.env` in the repository root and follow the [mail setup and Portainer guide](docs/deployment-guide.md). Run `npm run mail:check` to check the SMTP login without sending a message. Restart the app after editing `.env`. With `npm run dev` you get hot reload and the same contact API. Use `npm start` to test visitor reports too.
 
-Development uses `.env` through `dotenv-webpack`.
+The [design notes](docs/design.md) cover the research, case studies and performance trade-offs. Edit project content in `src/data/projects.ts`, profile and approach in `src/data/site.ts` and workplace copy in `src/components/work/Operations.tsx`.
 
-Production uses runtime injection:
+## Before release
 
-```text
-container env -> docker-entrypoint.sh -> /dist/config.js -> window.__ENV -> src/config/env.ts
-```
+**Mail setup has changed.** This version removes EmailJS. Copy [.env.example](.env.example) to an ignored `.env` for local testing, or set the corresponding variables in Portainer. Keep passwords and the reCAPTCHA secret on the server.
 
-Supported client-safe variables are documented in [.env.example](./.env.example) and [stack.env.example](./stack.env.example).
+- Set `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` and the provider’s port. Set `NOTIFY_FROM` and `NOTIFY_TO` if the login is not a mailbox.
+- Set `ENABLE_VISITOR_TRACKING=true` for [unique visitor reports](docs/visitor-notifications.md).
+- Set both `RECAPTCHA_SITE_KEY` and `RECAPTCHA_SECRET_KEY` for the v2 checkbox contact form. The server verifies the token before sending. Use `CONTACT_TO` for a separate enquiry inbox.
+- Check [deployment and mail verification](docs/deployment-guide.md) before merging. The checked-in Compose file pulls the published image. For a branch review use the local build above.
 
-## Docker
-
-Docker Compose pulls the published image from the private registry:
-
-```bash
-docker compose up -d
-```
-
-`docker-compose.yml` uses `registry.wsapz.com/ws-portfolio-new:latest` with `pull_policy: always`.
-Log in to `registry.wsapz.com` on the Docker host before running Compose.
-
-## CI/CD
-
-`.github/workflows/ci.yml` publishes on pushes to `main`:
-
-1. Check out the repository
-2. Log in to `registry.wsapz.com` with username `warrick`
-3. Build the existing multi-stage `Dockerfile`
-4. Push `registry.wsapz.com/ws-portfolio-new:latest`
-
-The workflow uses the GitHub secret `REGISTRY_PASSWORD` and intentionally passes no application environment values as Docker build args.
-
-## Deployment
-
-Portainer remains the runtime deployment surface:
-
-1. Use [`docker-compose.yml`](./docker-compose.yml) as the stack file.
-2. Import runtime env vars from `stack.env`.
-3. Deploy `registry.wsapz.com/ws-portfolio-new:latest`.
-4. Let `docker-entrypoint.sh` generate `config.js` from those env vars at startup.
-
-## Verification
-
-This repo intentionally has no automated unit/integration test framework.
-
-Use:
-
-- `npm run build`
-- `docker compose config`
-- manual browser verification
-
-## Visitor notifications
-
-Unique-visitor emails (new and returning, with what each visitor looked at) are described in [docs/visitor-notifications.md](./docs/visitor-notifications.md). Set the `SMTP_*` variables on the container to send them from the server with no EmailJS monthly cap; without them the browser uses EmailJS. Visit the live site once with `?owner=on` to stop your own browser sending them.
-
-## Documentation
-
-- [docs/index.md](./docs/index.md)
-- [docs/development-guide.md](./docs/development-guide.md)
-- [docs/deployment-guide.md](./docs/deployment-guide.md)
-- [NGINX-DEPLOYMENT.md](./NGINX-DEPLOYMENT.md)
+Only pushes to `main` trigger the publishing workflow. See the [documentation index](docs/index.md).

@@ -1,94 +1,23 @@
-# WS-Portfolio-New — Development Guide
+# Development
 
-## Prerequisites
+Start with the [local setup](../README.md). The root and server each have a lockfile. Use Node 24.2 or newer.
 
-- Node.js 24.x
-- npm
-- Docker if you want container validation
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Webpack hot reload on port 3000. Reads `.env` for the contact form and keeps visitor reports off |
+| `npm run mail:config` | Check the local mail settings for common formatting and override problems without connecting |
+| `npm run mail:check` | Test the SMTP connection and login, and check that both reCAPTCHA settings exist. Sends no mail |
+| `npm run build` | Type-check and build production assets |
+| `npm start` | Serve the build and email routes on port 3000, optionally reading local `.env` |
+| `npm test` | Exercise both mail endpoints with mocked SMTP and verification using Node’s built-in test runner |
+| `docker compose config --quiet` | Check the stack configuration without displaying settings |
 
-## Getting Started
+Use only one server at a time on port 3000. Rebuild after editing frontend files when using the Node runtime. The Docker Compose service pulls a published image.
 
-```bash
-git clone https://github.com/WarrickSmith/ws-portfolio-new.git
-cd ws-portfolio-new
-npm install
-cp .env.example .env
-npm run dev
-```
+## Review checklist
 
-The dev server runs on `http://localhost:3000`.
-
-## Available Scripts
-
-| Command | Description |
-|---------|-------------|
-| `npm run dev` | Start webpack dev server |
-| `npm run build` | Create a production bundle in `dist/` |
-| `npm start` | Serve `dist/` on port `3000` |
-
-## Environment Variables
-
-Development values come from `.env`. Production values are injected at container start and exposed through `config.js`.
-
-| Variable | Description |
-|----------|-------------|
-| `EMAILJS_SERVICE_ID` | EmailJS service ID |
-| `EMAILJS_TEMPLATE_ID` | Visitor notification template |
-| `EMAILJS_CONTACT_TEMPLATE_ID` | Contact form template |
-| `EMAILJS_PUBLIC_KEY` | EmailJS browser key |
-| `RECAPTCHA_SITE_KEY` | Public reCAPTCHA key |
-| `DEBUG_VISITOR_TRACKING` | Enables extra visitor-tracking logging |
-| `API_URL` | Public API/site base URL |
-| `ENABLE_VISITOR_TRACKING` | Enables visitor tracking when `true` |
-
-Use:
-
-- `.env.example` for local development
-- `stack.env.example` for Docker/Portainer runtime deployment
-
-## Runtime Env Contract
-
-Always access env values through `src/config/env.ts`.
-
-Production runtime flow:
-
-```text
-Portainer/container env -> docker-entrypoint.sh -> /dist/config.js -> window.__ENV -> src/config/env.ts
-```
-
-This means production env changes do not require rebuilding the bundle as long as the image already contains the latest app code.
-
-## Frontend Structure
-
-- `src/styles/main.css`: Tailwind import and design tokens
-- `src/lib/cn.ts`: class name merge helper
-- `src/components/common/`: shared layout and UI primitives
-- `src/components/namecard/`, `about/`, `portfolio/`, `contact/`: semantic feature folders
-- `src/config/env.ts`: central env access layer
-
-## Docker Deployment
-
-```bash
-docker compose up -d
-```
-
-`docker-compose.yml` pulls `registry.wsapz.com/ws-portfolio-new:latest`.
-Log in to `registry.wsapz.com` on the Docker host before using it.
-
-## Project Conventions
-
-- Components use default exports
-- Utilities and helpers use named exports
-- Tailwind is the styling system
-- Framer Motion handles card expansion and overlay animation
-- Local state only; no global state manager
-
-## Verification
-
-This repository intentionally has no automated unit/integration test framework.
-
-Validate work with:
-
-- `npm run build`
-- `docker compose config`
-- manual browser verification
+1. Check dark first load, light theme persistence, narrow navigation and keyboard focus.
+2. Switch layouts, open all cases, navigate screenshots with arrow keys and close with Escape. Check focus returns to the trigger.
+3. Enable reduced motion. Check that the illustration is still until Play is pressed.
+4. Check that the contact fields and copy button are visible without mail settings, with a clear status and disabled sending. With the [mail configuration](deployment-guide.md), test validation, reCAPTCHA, submission and the success message. A failed send must keep the draft.
+5. Check that one visitor report covers project opens and clicks, with no second notification on a quick repeat visit.

@@ -3,26 +3,34 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="format-detection" content="email=no" />
     <title>Warrick Smith | AI Orchestration Engineer</title>
+    <link rel="preload" href="<%= require('@fontsource-variable/geist/files/geist-latin-wght-normal.woff2') %>" as="font" type="font/woff2" crossorigin />
     <meta
       name="description"
-      content="Warrick Smith directs teams of AI agents to specify, build and ship production software, backed by five years of full-stack engineering. Auckland, New Zealand."
+      content="Auckland full-stack developer Warrick Smith directs AI agents to build software and automate workflows. Explore his projects and get in touch about a role or project."
     />
-    <meta name="theme-color" content="#07070a" />
+    <script>
+      try {
+        if (localStorage.getItem('ws.theme') === 'light') document.documentElement.dataset.theme = 'light'
+      } catch {}
+    </script>
+    <style>html{background:#080a10}html[data-theme=light]{background:#f8faff}</style>
+    <meta name="theme-color" content="#080a10" media="(prefers-color-scheme: dark)" />
     <link rel="canonical" href="https://ws.wsapz.com" />
-    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="icon" type="image/svg+xml" href="/mark.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <meta property="og:title" content="Warrick Smith | AI Orchestration Engineer" />
     <meta
       property="og:description"
-      content="Software, orchestrated. Products specified, built and tested by AI agents working to my brief, my rules and my review."
+      content="Full-stack development, AI agent orchestration and workflow automation in Auckland, New Zealand."
     />
     <meta property="og:image" content="https://ws.wsapz.com/og-image.png" />
     <meta property="og:image:width" content="1280" />
     <meta property="og:image:height" content="720" />
     <meta
       property="og:image:alt"
-      content="Warrick Smith, AI Orchestration Engineer: Software, orchestrated."
+      content="Warrick Smith, AI Orchestration Engineer."
     />
     <meta property="og:url" content="https://ws.wsapz.com" />
     <meta property="og:type" content="website" />
@@ -31,12 +39,12 @@
     <meta name="twitter:title" content="Warrick Smith | AI Orchestration Engineer" />
     <meta
       name="twitter:description"
-      content="Software, orchestrated. Products specified, built and tested by AI agents working to my brief, my rules and my review."
+      content="Full-stack development, AI agent orchestration and workflow automation in Auckland, New Zealand."
     />
     <meta name="twitter:image" content="https://ws.wsapz.com/og-image.png" />
     <meta
       name="twitter:image:alt"
-      content="Warrick Smith, AI Orchestration Engineer: Software, orchestrated."
+      content="Warrick Smith, AI Orchestration Engineer."
     />
     <script type="application/ld+json">
       {
@@ -45,7 +53,7 @@
         "name": "Warrick Smith",
         "jobTitle": "AI Orchestration Engineer",
         "url": "https://ws.wsapz.com",
-        "email": "mailto:warrick@baybox.co.nz",
+        "email": "warrick@baybox.co.nz",
         "address": { "@type": "PostalAddress", "addressLocality": "Auckland", "addressCountry": "NZ" },
         "sameAs": ["https://github.com/WarrickSmith"],
         "knowsAbout": [

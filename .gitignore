@@ -22,8 +22,12 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+# Keep runtime credentials local and share only the settings template.
 .env
+.env.*
+!.env.example
 .codex/
 .agent/
 .agents/
 .claude/
+stack.env

@@ -1,53 +1,47 @@
-import { AnimatePresence, LayoutGroup } from 'framer-motion'
-import { useCallback, useState } from 'react'
-import { platform, projects } from '../../data/projects'
+import { useState } from 'react'
+import { projects, type Project } from '../../data/projects'
 import { trackEvent } from '../../tracking/engagement'
-import { Reveal } from '../ui/Reveal'
-import SectionHeader from '../ui/SectionHeader'
+import Icon from '../ui/Icon'
 import CaseStudy from './CaseStudy'
-import ProjectFeature from './ProjectFeature'
-import ViewCursor from './ViewCursor'
+import Operations from './Operations'
 
 const Work = () => {
-  const [openId, setOpenId] = useState<string | null>(null)
-  const open = projects.find((project) => project.id === openId) ?? null
-
-  const handleOpen = useCallback((id: string) => {
-    trackEvent('project', id)
-    setOpenId(id)
-  }, [])
-  const handleClose = useCallback(() => setOpenId(null), [])
+  const [project, setProject] = useState<Project>()
+  const [list, setList] = useState(false)
 
   return (
-    <section id="work" data-track-section="work" className="relative mx-auto max-w-[96rem] px-5 pt-28 tablet:px-10 tablet:pt-40">
-      <SectionHeader
-        index="01"
-        label="Selected work"
-        title={['Products built', 'by directing agents.']}
-        aside={
-          <>
-            Every project below was specified, built and tested by AI agents working to my brief, my rules and my
-            review. The gold tags show how.
-          </>
-        }
-      />
-
-      <LayoutGroup>
-        <div className="mt-16 tablet:mt-24">
-          {projects.map((project) => (
-            <ProjectFeature key={project.id} project={project} onOpen={handleOpen} isOpen={openId === project.id} />
-          ))}
+    <section id="work" data-track-section="work" className="wrap block-section">
+      <div className="section-heading">
+        <h2>Selected work</h2>
+        <div className="views" role="group" aria-label="Project layout">
+          <button aria-pressed={!list} aria-label="Grid view" onClick={() => setList(false)}><Icon name="grid" /></button>
+          <button aria-pressed={list} aria-label="List view" onClick={() => setList(true)}><Icon name="list" /></button>
         </div>
-        <AnimatePresence>
-          {open ? <CaseStudy key={open.id} project={open} onClose={handleClose} /> : null}
-        </AnimatePresence>
-      </LayoutGroup>
-
-      <Reveal className="flex flex-col gap-3 border-t border-border-subtle py-10 tablet:flex-row tablet:items-center tablet:justify-between">
-        <p className="font-mono text-label uppercase text-text-tertiary">{platform.title}</p>
-        <p className="max-w-[60ch] text-body-sm text-text-secondary">{platform.text}</p>
-      </Reveal>
-      <ViewCursor />
+      </div>
+      <div className={list ? 'projects list' : 'projects'}>
+        {projects.map(item => (
+          <article key={item.id} data-track-section={'project:' + item.id}>
+            <div className="art"><img loading="lazy" width="1050" height="348" src={item.cover} alt="" /></div>
+            <div className="details">
+              <p className="label">{item.category}</p>
+              <h3>
+                <button aria-haspopup="dialog" onClick={() => {
+                  trackEvent('project', item.id)
+                  setProject(item)
+                }}>
+                  {item.title} <Icon name="arrowUpRight" size={23} />
+                </button>
+              </h3>
+              <p>{item.summary}</p>
+              <ul className="tags">
+                {item.tools.slice(0, list ? 4 : 2).map(tool => <li key={tool}>{tool}</li>)}
+              </ul>
+            </div>
+          </article>
+        ))}
+      </div>
+      <Operations />
+      {project && <CaseStudy project={project} onClose={() => setProject(undefined)} />}
     </section>
   )
 }

@@ -7,24 +7,22 @@ services:
     ports:
       - '3000:3000'
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000/healthz"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 10s
     environment:
-      EMAILJS_SERVICE_ID: ${EMAILJS_SERVICE_ID:-}
-      EMAILJS_TEMPLATE_ID: ${EMAILJS_TEMPLATE_ID:-}
-      EMAILJS_CONTACT_TEMPLATE_ID: ${EMAILJS_CONTACT_TEMPLATE_ID:-}
-      EMAILJS_PUBLIC_KEY: ${EMAILJS_PUBLIC_KEY:-}
+      RECAPTCHA_SECRET_KEY: ${RECAPTCHA_SECRET_KEY:-}
+      CONTACT_TO: ${CONTACT_TO:-}
       RECAPTCHA_SITE_KEY: ${RECAPTCHA_SITE_KEY:-}
       DEBUG_VISITOR_TRACKING: ${DEBUG_VISITOR_TRACKING:-false}
-      API_URL: ${API_URL:-http://localhost:3000}
       ENABLE_VISITOR_TRACKING: ${ENABLE_VISITOR_TRACKING:-false}
-      # Optional: send visitor emails from the server over SMTP instead of EmailJS (no monthly cap).
-      # Leave SMTP_HOST empty to keep using EmailJS. These values stay on the server.
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_SECURE: ${SMTP_SECURE:-}
+      NOTIFY_PER_IP_PER_HOUR: ${NOTIFY_PER_IP_PER_HOUR:-4}
+      NOTIFY_DAILY_LIMIT: ${NOTIFY_DAILY_LIMIT:-250}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       NOTIFY_TO: ${NOTIFY_TO:-}

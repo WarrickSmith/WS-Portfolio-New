@@ -1,36 +1,29 @@
+import { disableReports } from '../../tracking/visitor'
+import { ENABLE_VISITOR_TRACKING } from '../../config/env'
 import { profile } from '../../data/site'
 import useLocalTime from '../../hooks/useLocalTime'
-import Icon from '../ui/Icon'
 
-const Footer = () => {
-  const time = useLocalTime(profile.timeZone)
-
-  return (
-    <footer className="border-t border-border-subtle">
-      <div className="mx-auto grid max-w-[96rem] gap-6 px-5 py-10 font-mono text-label uppercase text-text-tertiary tablet:grid-cols-3 tablet:items-center tablet:px-10">
-        <p>© {new Date().getFullYear()} {profile.name}</p>
-        <p className="tablet:text-center">
-          Designed &amp; built by directing{' '}
-          <span className="text-text-secondary">Claude Code</span>
-        </p>
-        <div className="flex items-center gap-5 tablet:justify-end">
-          <span>Auckland {time}</span>
-          <a
-            href={profile.githubUrl}
-            target="_blank"
-            rel="noreferrer"
-            data-track-link="github"
-            className="inline-flex items-center gap-1.5 text-text-secondary transition-colors hover:text-text-accent"
-          >
-            <Icon name="github" size={14} /> GitHub
-          </a>
-          <a href="#top" className="text-text-secondary transition-colors hover:text-text-accent">
-            Top ↑
-          </a>
-        </div>
-      </div>
+const Footer = () => (
+  <>
+    <footer className="wrap">
+      <p>© {new Date().getFullYear()} {profile.name}</p>
+      <p>Auckland · {useLocalTime(profile.timeZone)}</p>
+      {ENABLE_VISITOR_TRACKING && <a href="#privacy">Visitor privacy</a>}
+      <a href="#top">Back to top ↑</a>
     </footer>
-  )
-}
+    {ENABLE_VISITOR_TRACKING && (
+      <aside className="wrap" id="privacy" aria-label="Visitor privacy">
+        <h3>Visitor privacy</h3>
+        <p>
+          This site stores a random browser ID and visit dates locally. I receive an email
+          about visits with your IP address, approximate location, device, referral source,
+          time spent, projects viewed and links clicked. Location comes from ipapi.co or
+          GeoJS.
+        </p>
+        <a href="?owner=on" onClick={disableReports}>Disable reports on this browser</a> · <a href="?owner=off">Re-enable reports</a>
+      </aside>
+    )}
+  </>
+)
 
 export default Footer
